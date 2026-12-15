@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Search } from "lucide-react";
 import { ProductCard } from "@/components/catalog/ProductCard";
+import { ProductQuickModal } from "@/components/catalog/ProductQuickModal";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { listPublishedProducts } from "@/services/productService";
-import type { ListingType, Product, ProductStatus } from "@/types/database";
+import { getFarmSettings } from "@/services/settingsService";
+import type { FarmSettings, ListingType, Product, ProductStatus } from "@/types/database";
 
 const TYPE_TABS: { label: string; value: "all" | ListingType }[] = [
   { label: "All Stock", value: "all" },
@@ -23,7 +25,11 @@ const STATUS_FILTERS: { label: string; value: "all" | ProductStatus }[] = [
 
 export function LivestockCatalogPage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [settings, setSettings] = useState<FarmSettings | null>(null);
   const [loading, setLoading] = useState(true);
+  const [orderModalProduct, setOrderModalProduct] = useState<Product | null>(
+    null
+  );
   const [listingType, setListingType] = useState<"all" | ListingType>("all");
   const [category, setCategory] = useState<string>("All");
   const [status, setStatus] = useState<"all" | ProductStatus>("all");
@@ -31,9 +37,11 @@ export function LivestockCatalogPage() {
 
   useEffect(() => {
     let active = true;
-    void listPublishedProducts()
-      .then((data) => {
-        if (active) setProducts(data);
+    void Promise.all([listPublishedProducts(), getFarmSettings()])
+      .then(([data, farmSettings]) => {
+        if (!active) return;
+        setProducts(data);
+        setSettings(farmSettings);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -80,7 +88,7 @@ export function LivestockCatalogPage() {
   }, [products, listingType, category, status, search]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14">
+    <div className="mx-auto max-w-6xl px-3 py-10 sm:px-6 md:py-14">
       <Link
         to="/"
         className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-forest"
@@ -174,9 +182,9 @@ export function LivestockCatalogPage() {
       </div>
 
       {loading ? (
-        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((n) => (
-            <Card key={n} className="h-72 animate-pulse bg-sand/40" />
+            <Card key={n} className="h-60 sm:h-72 animate-pulse bg-sand/40" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
@@ -187,12 +195,22 @@ export function LivestockCatalogPage() {
           </p>
         </Card>
       ) : (
-        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
           {filtered.map((item) => (
-            <ProductCard key={item.id} product={item} />
+            <ProductCard
+              key={item.id}
+              product={item}
+              onOpenOrderModal={setOrderModalProduct}
+            />
           ))}
         </div>
       )}
+
+      <ProductQuickModal
+        product={orderModalProduct}
+        settings={settings}
+        onClose={() => setOrderModalProduct(null)}
+      />
     </div>
   );
 }

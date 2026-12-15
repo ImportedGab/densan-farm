@@ -22,7 +22,7 @@ VALUES (
   'hello@densanfarm.com',
   'Monday – Sunday, 7:00 AM – 5:00 PM',
   'Town Proper & nearby barangays (chilled meat delivery via insulated cooler)',
-  'https://maps.google.com/?q=Densan+Farm'
+  'https://maps.app.goo.gl/D7pVZM43iPLyjH8y5'
 )
 ON CONFLICT (id) DO NOTHING;
 

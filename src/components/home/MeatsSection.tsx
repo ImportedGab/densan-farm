@@ -8,15 +8,13 @@ const MEAT_CATEGORIES = ["All", "Beef", "Pork", "Goat", "Poultry"] as const;
 interface MeatsSectionProps {
   products: Product[];
   loading: boolean;
-  onSelectForInquiry: (product: Product) => void;
-  onQuickView: (product: Product) => void;
+  onOpenOrderModal: (product: Product) => void;
 }
 
 export function MeatsSection({
   products,
   loading,
-  onSelectForInquiry,
-  onQuickView,
+  onOpenOrderModal,
 }: MeatsSectionProps) {
   const [activeCut, setActiveCut] = useState<string>("All");
 
@@ -36,12 +34,9 @@ export function MeatsSection({
       id="meats"
       className="scroll-mt-20 border-b border-stone-hairline bg-sand/60 py-12 md:py-16"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <div className="mx-auto max-w-6xl px-3 sm:px-6">
         <div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
-            Butcher Cuts
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-medium text-ink sm:text-3xl">
+          <h2 className="font-serif text-2xl font-medium text-ink sm:text-3xl">
             Farm Meats &amp; Cuts
           </h2>
         </div>
@@ -72,9 +67,9 @@ export function MeatsSection({
         </div>
 
         {loading ? (
-          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((n) => (
-              <Card key={n} className="h-72 animate-pulse bg-cream/60" />
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
+            {[1, 2, 3, 4].map((n) => (
+              <Card key={n} className="h-60 sm:h-72 animate-pulse bg-cream/60" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
@@ -84,13 +79,12 @@ export function MeatsSection({
             </p>
           </Card>
         ) : (
-          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
             {filtered.map((item) => (
               <ProductCard
                 key={item.id}
                 product={item}
-                onSelectForInquiry={onSelectForInquiry}
-                onQuickView={onQuickView}
+                onOpenOrderModal={onOpenOrderModal}
               />
             ))}
           </div>

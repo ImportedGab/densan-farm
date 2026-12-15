@@ -1,5 +1,4 @@
-import { Link } from "react-router-dom";
-import { ArrowRight, ShieldCheck, Sprout, ThermometerSnowflake } from "lucide-react";
+import { ShieldCheck, Sprout, ThermometerSnowflake } from "lucide-react";
 
 const STANDARDS = [
   {
@@ -29,23 +28,13 @@ export function FarmStorySection() {
   return (
     <section className="border-b border-stone-hairline bg-cream py-12 md:py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
-              Our Standards
-            </p>
-            <h2 className="mt-1 font-serif text-2xl font-medium text-ink sm:text-3xl">
-              Raised by our family, shared with yours
-            </h2>
-          </div>
-
-          <Link
-            to="/about"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-forest hover:underline"
-          >
-            Read our farm story
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+        <div>
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
+            Our Standards
+          </p>
+          <h2 className="mt-1 font-serif text-2xl font-medium text-ink sm:text-3xl">
+            Raised by our family, shared with yours
+          </h2>
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">

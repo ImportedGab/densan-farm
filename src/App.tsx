@@ -1,7 +1,6 @@
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { buttonVariants } from "@/components/ui/button";
-import { AboutPage } from "@/pages/AboutPage";
 import { AdminPage } from "@/pages/AdminPage";
 import { HomePage } from "@/pages/HomePage";
 import { LivestockCatalogPage } from "@/pages/LivestockCatalogPage";
@@ -31,7 +30,7 @@ export function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/livestock" element={<LivestockCatalogPage />} />
           <Route path="/livestock/:id" element={<ProductDetailPage />} />
-          <Route path="/about" element={<AboutPage />} />
+          <Route path="/about" element={<Navigate to="/#about" replace />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="/login" element={<LoginPage />} />

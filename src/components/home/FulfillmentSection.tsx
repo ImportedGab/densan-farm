@@ -12,7 +12,9 @@ export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
     settings?.pickup_hours?.trim() || "Monday – Sunday, 7:00 AM – 5:00 PM";
   const deliveryAreas =
     settings?.delivery_areas?.trim() || "Town Proper & neighboring barangays";
-  const mapsUrl = settings?.google_maps_url?.trim() || "";
+  const mapsUrl =
+    settings?.google_maps_url?.trim() ||
+    "https://maps.app.goo.gl/D7pVZM43iPLyjH8y5";
 
   return (
     <section className="border-b border-stone-hairline bg-sand/60 py-12 md:py-16">

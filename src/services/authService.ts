@@ -6,6 +6,8 @@ import {
 } from "./mockData";
 import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
+export const isDemoAuthMode = !isSupabaseConfigured;
+
 type AuthListener = (session: StaffSession | null) => void;
 const mockListeners = new Set<AuthListener>();
 

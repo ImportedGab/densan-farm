@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 const NAV_LINKS = [
   { label: "Livestock", href: "/#livestock" },
   { label: "Meats", href: "/#meats" },
-  { label: "About", href: "/about" },
+  { label: "About", href: "/#about" },
 ];
 
 export function Navbar() {

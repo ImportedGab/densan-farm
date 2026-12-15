@@ -10,7 +10,7 @@ const KEYS = {
   products: "densan_mock_products_v1",
   inquiries: "densan_mock_inquiries_v1",
   stockLogs: "densan_mock_stock_logs_v1",
-  settings: "densan_mock_settings_v1",
+  settings: "densan_mock_settings_v2",
   session: "densan_mock_session_v1",
 } as const;
 
@@ -41,7 +41,7 @@ export const SEED_SETTINGS: FarmSettings = {
   email: "hello@densanfarm.com",
   pickup_hours: "Monday – Sunday, 7:00 AM – 5:00 PM",
   delivery_areas: "Town Proper & nearby barangays (chilled meat delivery via insulated cooler)",
-  google_maps_url: "https://maps.google.com/?q=Densan+Farm",
+  google_maps_url: "https://maps.app.goo.gl/D7pVZM43iPLyjH8y5",
   updated_by: null,
   updated_at: "2026-12-15T00:00:00.000Z",
 };

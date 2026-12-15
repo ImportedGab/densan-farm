@@ -16,15 +16,13 @@ const LIVESTOCK_STATUSES: { label: string; value: "all" | ProductStatus }[] = [
 interface LivestockSectionProps {
   products: Product[];
   loading: boolean;
-  onSelectForInquiry: (product: Product) => void;
-  onQuickView: (product: Product) => void;
+  onOpenOrderModal: (product: Product) => void;
 }
 
 export function LivestockSection({
   products,
   loading,
-  onSelectForInquiry,
-  onQuickView,
+  onOpenOrderModal,
 }: LivestockSectionProps) {
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [activeStatus, setActiveStatus] = useState<"all" | ProductStatus>("all");
@@ -48,13 +46,10 @@ export function LivestockSection({
       id="livestock"
       className="scroll-mt-20 border-b border-stone-hairline bg-cream py-12 md:py-16"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <div className="mx-auto max-w-6xl px-3 sm:px-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
-              Live Animals
-            </p>
-            <h2 className="mt-1 font-serif text-2xl font-medium text-ink sm:text-3xl">
+            <h2 className="font-serif text-2xl font-medium text-ink sm:text-3xl">
               Available Livestock
             </h2>
           </div>
@@ -120,9 +115,9 @@ export function LivestockSection({
         </div>
 
         {loading ? (
-          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((n) => (
-              <Card key={n} className="h-72 animate-pulse bg-sand/40" />
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
+            {[1, 2, 3, 4].map((n) => (
+              <Card key={n} className="h-60 sm:h-72 animate-pulse bg-sand/40" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
@@ -132,13 +127,12 @@ export function LivestockSection({
             </p>
           </Card>
         ) : (
-          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
             {filtered.map((item) => (
               <ProductCard
                 key={item.id}
                 product={item}
-                onSelectForInquiry={onSelectForInquiry}
-                onQuickView={onQuickView}
+                onOpenOrderModal={onOpenOrderModal}
               />
             ))}
           </div>

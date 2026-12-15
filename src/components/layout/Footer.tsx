@@ -21,9 +21,9 @@ export function Footer() {
           <Link to="/livestock" className="hover:text-forest">
             Full Catalog
           </Link>
-          <Link to="/about" className="hover:text-forest">
+          <a href="/#about" className="hover:text-forest">
             About
-          </Link>
+          </a>
           <a href="/#contact" className="hover:text-forest">
             Contact
           </a>

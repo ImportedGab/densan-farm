@@ -1,55 +1,178 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Check, Copy, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Share2,
+  X,
+} from "lucide-react";
 import { StatusBadge } from "@/components/catalog/StatusBadge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { submitInquiry } from "@/services/inquiryService";
 import {
   formatPricePHP,
   shouldShowPrice,
+  type FarmSettings,
+  type FulfillmentMethod,
+  type Inquiry,
   type Product,
 } from "@/types/database";
 
+const DEFAULT_MAPS_URL = "https://maps.app.goo.gl/D7pVZM43iPLyjH8y5";
+
 interface ProductQuickModalProps {
   product: Product | null;
+  settings?: FarmSettings | null;
   onClose: () => void;
-  onReserveOrOrder: (product: Product) => void;
+}
+
+function MessengerIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 2C6.477 2 2 6.145 2 11.259c0 2.913 1.454 5.512 3.726 7.21V22l3.405-1.869c.909.252 1.871.387 2.869.387 5.523 0 10-4.145 10-9.259C22 6.145 17.523 2 12 2Zm.995 12.468-2.548-2.718-4.972 2.718 5.469-5.805 2.611 2.718 4.909-2.718-5.469 5.805Z" />
+    </svg>
+  );
 }
 
 export function ProductQuickModal({
   product,
+  settings,
   onClose,
-  onReserveOrOrder,
 }: ProductQuickModalProps) {
+  const [activeImg, setActiveImg] = useState(0);
+  const [descExpanded, setDescExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // Direct Order / Reservation Form State
+  const [buyerName, setBuyerName] = useState("");
+  const [contactInfo, setContactInfo] = useState("");
+  const [qty, setQty] = useState("1");
+  const [fulfillment, setFulfillment] = useState<FulfillmentMethod>("pickup");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<Inquiry | null>(null);
 
   useEffect(() => {
     if (!product) return;
+    setActiveImg(0);
+    setDescExpanded(false);
+    setCopied(false);
+    setQty("1");
+    setFulfillment("pickup");
+    setDeliveryAddress("");
+    setMessage("");
+    setErrorMsg(null);
+    setSubmitted(null);
+  }, [product]);
+
+  useEffect(() => {
+    if (!product) return;
+    const imgCount = product.images.length;
+
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+      } else if (e.key === "ArrowLeft" && imgCount > 1) {
+        setActiveImg((prev) => (prev - 1 + imgCount) % imgCount);
+      } else if (e.key === "ArrowRight" && imgCount > 1) {
+        setActiveImg((prev) => (prev + 1) % imgCount);
+      }
     }
+
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [product, onClose]);
 
   if (!product) return null;
 
+  const images = product.images ?? [];
+  const hasImages = images.length > 0;
+  const currentImage = hasImages ? images[activeImg] ?? images[0] : null;
+
   const showPrice = shouldShowPrice(product);
   const isUnavailable = product.status === "sold" || product.status === "sold_out";
-  const ctaLabel = isUnavailable
+
+  const resolvedMessengerUrl =
+    settings?.messenger_url?.trim() || "https://m.me/densanfarm";
+  const resolvedMapsUrl =
+    settings?.google_maps_url?.trim() || DEFAULT_MAPS_URL;
+  const pickupHours =
+    settings?.pickup_hours?.trim() || "Monday – Sunday, 7:00 AM – 5:00 PM";
+  const deliveryAreas =
+    settings?.delivery_areas?.trim() || "Town Proper & neighboring barangays";
+
+  const submitLabel = isUnavailable
     ? product.status === "sold"
       ? "Sold"
       : "Sold Out"
     : !showPrice
-    ? "Inquire for Price"
+    ? "Send Price Inquiry"
     : product.listing_type === "meat"
-    ? "Order Cut"
-    : "Reserve Animal";
+    ? "Confirm Order"
+    : "Confirm Reservation";
+
+  const detailRows: { label: string; value: string }[] =
+    product.listing_type === "livestock"
+      ? [
+          { label: "SKU / Batch", value: product.sku },
+          { label: "Category", value: product.category },
+          ...(product.details.breed
+            ? [{ label: "Breed", value: String(product.details.breed) }]
+            : []),
+          ...(product.details.age
+            ? [{ label: "Age", value: String(product.details.age) }]
+            : []),
+          ...(product.details.weight_kg
+            ? [{ label: "Est. Weight", value: `~${product.details.weight_kg} kg` }]
+            : []),
+          {
+            label: "Health / Vaccines",
+            value: String(product.details.vaccines || "Recorded at farm"),
+          },
+        ]
+      : [
+          { label: "SKU / Cut ID", value: product.sku },
+          { label: "Category", value: product.category },
+          ...(product.details.cut_type
+            ? [{ label: "Cut Type", value: String(product.details.cut_type) }]
+            : []),
+          {
+            label: "Packaging",
+            value: String(product.details.packaging || `1 ${product.unit}`),
+          },
+          {
+            label: "Cold Chain",
+            value: String(product.details.cold_chain || "Chilled 0–4°C"),
+          },
+          {
+            label: "Available Stock",
+            value: `${product.stock_qty} ${product.unit}`,
+          },
+        ];
+
+  const longDescription = (product.description?.length ?? 0) > 130;
+  const displayedDescription =
+    longDescription && !descExpanded
+      ? `${product.description.slice(0, 130).trimEnd()}...`
+      : product.description;
 
   async function handleCopyLink() {
     if (!product) return;
-    const url = `${window.location.origin}/livestock/${product.sku}`;
+    const shareUrl = `${window.location.origin}/livestock/${product.sku}`;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -57,178 +180,513 @@ export function ProductQuickModal({
     }
   }
 
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!product) return;
+    setErrorMsg(null);
+    setSubmitting(true);
+
+    try {
+      const parsedQty = Number(qty);
+      const created = await submitInquiry({
+        product_id: product.id,
+        product_snapshot: `${product.sku} · ${product.name}`,
+        inquiry_type: product.listing_type,
+        buyer_name: buyerName,
+        contact_info: contactInfo,
+        requested_qty:
+          Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
+        fulfillment_method: fulfillment,
+        delivery_address: fulfillment === "delivery" ? deliveryAddress : null,
+        message: message.trim() || "Available pa po?",
+      });
+      setSubmitted(created);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Could not submit your request. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 backdrop-blur-[2px] lg:items-center lg:p-5"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="quick-modal-title"
+      aria-labelledby="marketplace-modal-title"
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-xl sm:rounded-xl"
+        className="flex h-[95vh] w-full max-w-6xl flex-col overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[88vh] lg:max-h-[820px] lg:flex-row lg:overflow-hidden lg:rounded-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative aspect-[16/10] bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
-          {product.images[0] ? (
+        {/* =================================================================
+            LEFT PANE: Marketplace Photo Gallery Stage
+           ================================================================= */}
+        <div className="relative flex aspect-[4/3] w-full shrink-0 flex-col justify-between overflow-hidden bg-[#181B18] sm:aspect-[16/10] lg:aspect-auto lg:h-full lg:flex-1">
+          {/* Ambient Blurred Photo Backdrop */}
+          {currentImage && (
             <img
-              src={product.images[0]}
-              alt={product.name}
-              className="h-full w-full object-cover"
+              src={currentImage}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
             />
-          ) : (
-            <span className="font-mono text-xs uppercase tracking-wider text-ink-subtle">
-              Photo · {product.category}
-            </span>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-cream/95 text-ink shadow-xs hover:bg-cream cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
-        <div className="space-y-4 p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-xs text-ink-subtle">
-              {product.sku} · {product.category}
-            </span>
-            <StatusBadge
-              status={product.status}
-              listingType={product.listing_type}
-            />
-          </div>
+          {/* Top Bar Inside Photo Stage (Close Button + Brand Badge + Counter) */}
+          <div className="relative z-20 flex items-center justify-between p-3.5 sm:p-4">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close listing"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ink/70 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-forest font-serif text-base font-semibold text-cream shadow-sm">
+                D
+              </span>
+            </div>
 
-          <div>
-            <h3
-              id="quick-modal-title"
-              className="font-serif text-2xl font-medium text-ink"
-            >
-              {product.name}
-            </h3>
-            {product.description && (
-              <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-                {product.description}
-              </p>
-            )}
-          </div>
-
-          {/* Structured Spec Grid */}
-          <div className="grid grid-cols-2 gap-3 rounded-lg border border-stone-hairline bg-cream/70 p-3.5 text-xs">
-            {product.listing_type === "livestock" ? (
-              <>
-                <div>
-                  <span className="font-mono uppercase text-[10px] text-ink-subtle">
-                    Breed
-                  </span>
-                  <p className="mt-0.5 font-medium text-ink">
-                    {product.details.breed ?? "—"}
-                  </p>
-                </div>
-                <div>
-                  <span className="font-mono uppercase text-[10px] text-ink-subtle">
-                    Age / Weight
-                  </span>
-                  <p className="mt-0.5 font-mono font-medium text-ink">
-                    {[
-                      product.details.age,
-                      product.details.weight_kg
-                        ? `~${product.details.weight_kg} kg`
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "—"}
-                  </p>
-                </div>
-                <div className="col-span-2 border-t border-stone-hairline pt-2">
-                  <span className="font-mono uppercase text-[10px] text-ink-subtle">
-                    Vaccination / Health
-                  </span>
-                  <p className="mt-0.5 font-medium text-forest">
-                    {product.details.vaccines ?? "Recorded at farm"}
-                  </p>
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <span className="font-mono uppercase text-[10px] text-ink-subtle">
-                    Packaging
-                  </span>
-                  <p className="mt-0.5 font-medium text-ink">
-                    {product.details.packaging ?? `1 ${product.unit}`}
-                  </p>
-                </div>
-                <div>
-                  <span className="font-mono uppercase text-[10px] text-ink-subtle">
-                    Available Stock
-                  </span>
-                  <p className="mt-0.5 font-mono font-medium text-ink">
-                    {product.stock_qty} {product.unit}
-                  </p>
-                </div>
-                <div className="col-span-2 border-t border-stone-hairline pt-2">
-                  <span className="font-mono uppercase text-[10px] text-ink-subtle">
-                    Handling
-                  </span>
-                  <p className="mt-0.5 font-medium text-ink">
-                    {product.details.cold_chain ?? "Chilled 0–4°C"}
-                  </p>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Price + Primary CTA */}
-          <div className="flex items-center justify-between gap-3 border-t border-stone-hairline pt-4">
-            {showPrice && product.price !== null ? (
-              <div>
-                <span className="block font-mono text-[10px] uppercase text-ink-subtle">
-                  Price
-                </span>
-                <span className="font-mono text-xl font-semibold text-ink">
-                  {formatPricePHP(product.price)}{" "}
-                  <span className="text-xs font-normal text-ink-subtle">
-                    / {product.unit}
-                  </span>
-                </span>
-              </div>
-            ) : (
-              <span className="font-serif text-lg italic text-terracotta">
-                Ask for Price
+            {images.length > 1 && (
+              <span className="rounded-full bg-ink/65 px-2.5 py-1 font-mono text-xs text-cream backdrop-blur-sm">
+                {activeImg + 1} / {images.length}
               </span>
             )}
-
-            <Button
-              disabled={isUnavailable}
-              variant={product.listing_type === "meat" ? "terracotta" : "default"}
-              onClick={() => onReserveOrOrder(product)}
-            >
-              {ctaLabel}
-            </Button>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? "Link Copied" : "Copy Share Link"}
-            </button>
+          {/* Center Main Image + Left / Right Carousel Arrows */}
+          <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-4 py-2 sm:px-12">
+            {currentImage ? (
+              <img
+                src={currentImage}
+                alt={product.name}
+                className="max-h-full max-w-full rounded-sm object-contain shadow-lg"
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-white/5 px-10 py-14 text-center">
+                <span className="font-mono text-xs uppercase tracking-widest text-sand/80">
+                  {product.sku} · {product.category}
+                </span>
+                <span className="mt-1.5 font-serif text-lg text-cream/90">
+                  No photo uploaded yet
+                </span>
+              </div>
+            )}
 
-            <Link
-              to={`/livestock/${product.sku}`}
-              onClick={onClose}
-              className="inline-flex items-center gap-1 text-xs font-medium text-forest hover:underline"
-            >
-              Open Full Page
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImg(
+                      (prev) => (prev - 1 + images.length) % images.length
+                    )
+                  }
+                  aria-label="Previous photo"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-full bg-ink/65 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImg((prev) => (prev + 1) % images.length)
+                  }
+                  aria-label="Next photo"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-full bg-ink/65 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Bottom Thumbnail Strip (Marketplace style) */}
+          <div className="relative z-20 flex min-h-12 items-center justify-center px-4 pb-3 pt-1">
+            {images.length > 1 && (
+              <div className="flex max-w-full gap-2 overflow-x-auto rounded-lg bg-ink/55 p-1.5 backdrop-blur-sm">
+                {images.map((src, idx) => (
+                  <button
+                    key={`${src.slice(0, 28)}-${idx}`}
+                    type="button"
+                    onClick={() => setActiveImg(idx)}
+                    aria-label={`View photo ${idx + 1}`}
+                    className={`h-11 w-12 shrink-0 overflow-hidden rounded transition-opacity cursor-pointer ${
+                      activeImg === idx
+                        ? "ring-2 ring-cream opacity-100"
+                        : "opacity-55 hover:opacity-90"
+                    }`}
+                  >
+                    <img
+                      src={src}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* =================================================================
+            RIGHT PANE: Marketplace Details & Order Sidebar (Direction A)
+           ================================================================= */}
+        <div className="flex w-full flex-col bg-card lg:h-full lg:w-[420px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-stone-border xl:w-[440px]">
+          <div className="space-y-5 p-5 sm:p-6">
+            {/* 1. Title, Price & Quick Action Bar */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-ink-subtle">
+                    {product.sku} · {product.category}
+                  </span>
+                  <StatusBadge
+                    status={product.status}
+                    listingType={product.listing_type}
+                  />
+                </div>
+
+                <Link
+                  to={`/livestock/${product.sku}`}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-forest hover:underline"
+                >
+                  Full page
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              <div>
+                <h2
+                  id="marketplace-modal-title"
+                  className="font-serif text-2xl font-medium leading-tight text-ink"
+                >
+                  {product.name}
+                </h2>
+
+                <div className="mt-1.5">
+                  {showPrice && product.price !== null ? (
+                    <span className="font-mono text-xl font-semibold text-ink">
+                      {formatPricePHP(product.price)}{" "}
+                      <span className="text-xs font-normal text-ink-subtle">
+                        / {product.unit}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-serif text-xl italic text-terracotta">
+                      Ask for Price
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-1 text-xs text-ink-subtle">
+                  Listed by Densan Farm · Farm Pickup &amp; Local Delivery
+                </p>
+              </div>
+
+              {/* Marketplace-Style Action Bar: Blue Messenger CTA + Share Button */}
+              <div className="flex items-center gap-2 pt-1">
+                <a
+                  href={resolvedMessengerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-[#0084FF] px-4 text-sm font-medium text-white transition-colors hover:bg-[#0073E0]"
+                >
+                  <MessengerIcon className="h-4 w-4 shrink-0" />
+                  Chat Us on Messenger
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink()}
+                  title="Copy shareable link"
+                  aria-label="Copy shareable link"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-stone-border bg-sand/60 px-3 text-xs font-medium text-ink transition-colors hover:bg-sand cursor-pointer"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-4 w-4 text-forest" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-4 w-4" />
+                      Share
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Details Section (Key-Value Specs + Expandable Description) */}
+            <div className="space-y-3 border-t border-stone-hairline pt-4">
+              <h3 className="font-serif text-base font-semibold text-ink">
+                Details
+              </h3>
+
+              <dl className="space-y-2 text-xs">
+                {detailRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="grid grid-cols-12 gap-2 leading-snug"
+                  >
+                    <dt className="col-span-5 font-medium text-ink-muted">
+                      {row.label}
+                    </dt>
+                    <dd className="col-span-7 font-mono text-ink">
+                      {row.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+
+              {product.description && (
+                <div className="pt-1 text-sm leading-relaxed text-ink-muted">
+                  <p>{displayedDescription}</p>
+                  {longDescription && (
+                    <button
+                      type="button"
+                      onClick={() => setDescExpanded((prev) => !prev)}
+                      className="mt-1 text-xs font-semibold text-forest hover:underline cursor-pointer"
+                    >
+                      {descExpanded ? "See less" : "See more"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Farm Location & Map Preview Card */}
+            <div className="space-y-2.5 border-t border-stone-hairline pt-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-serif text-base font-semibold text-ink">
+                  Farm Location
+                </h3>
+                <a
+                  href={resolvedMapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-medium text-forest hover:underline"
+                >
+                  Open Maps ↗
+                </a>
+              </div>
+
+              <a
+                href={resolvedMapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="group relative flex h-24 w-full items-center justify-between overflow-hidden rounded-lg border border-stone-border bg-gradient-to-r from-[#E5EFE4] via-[#EFECE2] to-[#E6DEC8] px-4 transition-colors hover:border-forest/50"
+              >
+                {/* Subtle map contour grid lines */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-25"
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(to right, #1E4620 1px, transparent 1px), linear-gradient(to bottom, #1E4620 1px, transparent 1px)",
+                    backgroundSize: "22px 22px",
+                  }}
+                />
+                <div className="relative z-10 flex items-center gap-3">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-forest text-cream shadow-xs">
+                    <MapPin className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold text-ink group-hover:text-forest">
+                      Densan Farm Gate Pickup
+                    </p>
+                    <p className="font-mono text-[11px] text-ink-muted">
+                      {pickupHours}
+                    </p>
+                  </div>
+                </div>
+                <span className="relative z-10 rounded bg-card/90 px-2.5 py-1 font-mono text-[11px] font-medium text-forest shadow-2xs">
+                  View Pin
+                </span>
+              </a>
+
+              <p className="text-[11px] text-ink-subtle">
+                Local delivery: {deliveryAreas}
+              </p>
+            </div>
+
+            {/* 4. Seller / Farm Information */}
+            <div className="flex items-center justify-between border-t border-stone-hairline pt-4">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-forest font-serif text-lg font-semibold text-cream">
+                  D
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-ink">Densan Farm</p>
+                  <p className="text-xs text-ink-muted">
+                    Family-run livestock &amp; chilled farm meats
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/#about"
+                onClick={onClose}
+                className="text-xs font-medium text-forest hover:underline"
+              >
+                Farm details
+              </Link>
+            </div>
+
+            {/* 5. Direct Website Order / Reservation Box (Marketplace Bottom Send Box Equivalent) */}
+            <div className="rounded-xl border border-stone-border bg-cream/85 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-forest">
+                  {isUnavailable
+                    ? "Listing Closed"
+                    : !showPrice
+                    ? "Request Farm Price"
+                    : product.listing_type === "meat"
+                    ? "Order Direct from Farm"
+                    : "Reserve This Animal"}
+                </span>
+              </div>
+
+              {submitted ? (
+                <div className="space-y-2.5 pt-1">
+                  <div className="inline-flex items-center gap-1.5 text-forest">
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span className="text-xs font-semibold">
+                      Request sent to Densan Farm
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-ink-muted">
+                    Thank you,{" "}
+                    <span className="font-medium text-ink">
+                      {submitted.buyer_name}
+                    </span>
+                    . We&apos;ll reach out at{" "}
+                    <span className="font-mono text-ink">
+                      {submitted.contact_info}
+                    </span>
+                    .
+                  </p>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      required
+                      disabled={isUnavailable}
+                      value={buyerName}
+                      onChange={(e) => setBuyerName(e.target.value)}
+                      placeholder="Your name"
+                      aria-label="Your name"
+                      className="h-9 text-base sm:text-xs"
+                    />
+                    <Input
+                      required
+                      disabled={isUnavailable}
+                      value={contactInfo}
+                      onChange={(e) => setContactInfo(e.target.value)}
+                      placeholder="Phone / Messenger"
+                      aria-label="Phone or Messenger"
+                      className="h-9 text-base sm:text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2">
+                    <div className="col-span-4">
+                      <Input
+                        type="number"
+                        min="1"
+                        step="any"
+                        disabled={isUnavailable}
+                        value={qty}
+                        onChange={(e) => setQty(e.target.value)}
+                        aria-label={`Quantity in ${product.unit}`}
+                        title={`Quantity (${product.unit})`}
+                        className="h-9 font-mono text-base sm:text-xs"
+                      />
+                    </div>
+                    <div className="col-span-8 grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isUnavailable}
+                        onClick={() => setFulfillment("pickup")}
+                        className={`h-9 rounded-md border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                          fulfillment === "pickup"
+                            ? "border-forest bg-sand text-forest"
+                            : "border-stone-border bg-card text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        Pickup
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isUnavailable}
+                        onClick={() => setFulfillment("delivery")}
+                        className={`h-9 rounded-md border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                          fulfillment === "delivery"
+                            ? "border-forest bg-sand text-forest"
+                            : "border-stone-border bg-card text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        Delivery
+                      </button>
+                    </div>
+                  </div>
+
+                  {fulfillment === "delivery" && (
+                    <Input
+                      required
+                      disabled={isUnavailable}
+                      value={deliveryAddress}
+                      onChange={(e) => setDeliveryAddress(e.target.value)}
+                      placeholder="Barangay, street & landmark"
+                      aria-label="Delivery address"
+                      className="h-9 text-base sm:text-xs"
+                    />
+                  )}
+
+                  <div className="flex gap-2">
+                    <Input
+                      disabled={isUnavailable}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder="Available pa po? / Pickup note..."
+                      aria-label="Message to farm"
+                      className="h-9 flex-1 text-base sm:text-xs"
+                    />
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={isUnavailable || submitting}
+                      variant={
+                        product.listing_type === "meat"
+                          ? "terracotta"
+                          : "default"
+                      }
+                      className="h-9 shrink-0 px-3.5"
+                    >
+                      {submitting ? "..." : submitLabel}
+                    </Button>
+                  </div>
+
+                  {errorMsg && (
+                    <p
+                      className="text-[11px] font-medium text-[#A8531B]"
+                      role="alert"
+                    >
+                      {errorMsg}
+                    </p>
+                  )}
+                </form>
+              )}
+            </div>
           </div>
         </div>
       </div>

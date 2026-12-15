@@ -10,8 +10,7 @@ import {
 
 interface ProductCardProps {
   product: Product;
-  onSelectForInquiry?: (product: Product) => void;
-  onQuickView?: (product: Product) => void;
+  onOpenOrderModal?: (product: Product) => void;
 }
 
 function getConciseSpecLine(product: Product): string {
@@ -41,8 +40,7 @@ function getConciseSpecLine(product: Product): string {
 
 export function ProductCard({
   product,
-  onSelectForInquiry,
-  onQuickView,
+  onOpenOrderModal,
 }: ProductCardProps) {
   const showPrice = shouldShowPrice(product);
   const isUnavailable = product.status === "sold" || product.status === "sold_out";
@@ -59,7 +57,7 @@ export function ProductCard({
     : "Reserve";
 
   const mediaContent = (
-    <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
+    <div className="relative aspect-[4/3] sm:aspect-[16/10] overflow-hidden bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
       {product.images[0] ? (
         <img
           src={product.images[0]}
@@ -68,14 +66,14 @@ export function ProductCard({
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
         />
       ) : (
-        <span className="font-mono text-xs uppercase tracking-wider text-ink-subtle">
+        <span className="font-mono text-[10px] sm:text-xs uppercase tracking-wider text-ink-subtle">
           Photo · {product.category}
         </span>
       )}
       <StatusBadge
         status={product.status}
         listingType={product.listing_type}
-        className="absolute top-2.5 right-2.5"
+        className="absolute top-2 right-2 px-2 py-0.5 text-[10px] sm:top-2.5 sm:right-2.5 sm:px-2.5 sm:text-xs"
       />
     </div>
   );
@@ -86,10 +84,10 @@ export function ProductCard({
         isUnavailable ? "opacity-80" : ""
       }`}
     >
-      {onQuickView ? (
+      {onOpenOrderModal ? (
         <button
           type="button"
-          onClick={() => onQuickView(product)}
+          onClick={() => onOpenOrderModal(product)}
           className="block w-full text-left cursor-pointer focus-visible:outline-none"
         >
           {mediaContent}
@@ -100,61 +98,75 @@ export function ProductCard({
         </Link>
       )}
 
-      <div className="flex flex-1 flex-col justify-between gap-4 p-4">
-        <div>
-          <p className="font-mono text-xs text-ink-subtle">
+      <div className="flex flex-1 flex-col justify-between gap-2.5 p-2.5 sm:gap-4 sm:p-4">
+        <div className="min-w-0">
+          <p className="truncate font-mono text-[10px] sm:text-xs text-ink-subtle">
             {product.sku} · {product.category}
           </p>
-          {onQuickView ? (
+          {onOpenOrderModal ? (
             <button
               type="button"
-              onClick={() => onQuickView(product)}
-              className="mt-0.5 block text-left font-serif text-lg font-medium text-ink hover:text-forest cursor-pointer"
+              onClick={() => onOpenOrderModal(product)}
+              className="mt-0.5 block w-full text-left font-serif text-[15px] leading-snug font-medium text-ink line-clamp-2 hover:text-forest cursor-pointer sm:text-lg"
             >
               {product.name}
             </button>
           ) : (
             <Link
               to={`/livestock/${product.sku}`}
-              className="mt-0.5 block font-serif text-lg font-medium text-ink hover:text-forest"
+              className="mt-0.5 block font-serif text-[15px] leading-snug font-medium text-ink line-clamp-2 hover:text-forest sm:text-lg"
             >
               {product.name}
             </Link>
           )}
           {specLine && (
-            <p className="mt-1 font-mono text-xs text-ink-muted">{specLine}</p>
+            <p className="mt-1 truncate font-mono text-[10px] sm:text-xs text-ink-muted">
+              {specLine}
+            </p>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-stone-hairline pt-3">
+        <div className="flex flex-col gap-2 border-t border-stone-hairline pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:pt-3">
           {showPrice && product.price !== null ? (
-            <span className="font-mono text-base font-semibold text-ink">
+            <span className="truncate font-mono text-sm font-semibold text-ink sm:text-base">
               {formatPricePHP(product.price)}{" "}
-              <span className="text-xs font-normal text-ink-subtle">
+              <span className="text-[10px] font-normal text-ink-subtle sm:text-xs">
                 / {product.unit}
               </span>
             </span>
           ) : (
-            <span className="font-serif text-base italic text-terracotta">
+            <span className="font-serif text-sm italic text-terracotta sm:text-base">
               Ask for Price
             </span>
           )}
 
-          {onSelectForInquiry ? (
+          {onOpenOrderModal ? (
             <Button
               size="sm"
-              disabled={isUnavailable}
-              variant={product.listing_type === "meat" ? "terracotta" : "default"}
-              onClick={() => onSelectForInquiry(product)}
+              className="w-full sm:w-auto"
+              variant={
+                isUnavailable
+                  ? "secondary"
+                  : product.listing_type === "meat"
+                  ? "terracotta"
+                  : "default"
+              }
+              onClick={() => onOpenOrderModal(product)}
             >
               {ctaLabel}
             </Button>
           ) : (
-            <Link to={`/livestock/${product.sku}`}>
+            <Link to={`/livestock/${product.sku}`} className="w-full sm:w-auto">
               <Button
                 size="sm"
-                disabled={isUnavailable}
-                variant={product.listing_type === "meat" ? "terracotta" : "default"}
+                className="w-full sm:w-auto"
+                variant={
+                  isUnavailable
+                    ? "secondary"
+                    : product.listing_type === "meat"
+                    ? "terracotta"
+                    : "default"
+                }
               >
                 {ctaLabel}
               </Button>

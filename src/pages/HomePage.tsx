@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { ProductQuickModal } from "@/components/catalog/ProductQuickModal";
+import { AboutSection } from "@/components/home/AboutSection";
 import { FarmStorySection } from "@/components/home/FarmStorySection";
 import { FulfillmentSection } from "@/components/home/FulfillmentSection";
 import { HeroSection } from "@/components/home/HeroSection";
@@ -12,11 +13,14 @@ import { getFarmSettings } from "@/services/settingsService";
 import type { FarmSettings, Product } from "@/types/database";
 
 export function HomePage() {
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<FarmSettings | null>(null);
   const [loading, setLoading] = useState(true);
-  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [orderModalProduct, setOrderModalProduct] = useState<Product | null>(
+    null
+  );
   const [selectedForInquiry, setSelectedForInquiry] = useState<Product | null>(
     null
   );
@@ -54,11 +58,14 @@ export function HomePage() {
     };
   }, [searchParams]);
 
-  function handleSelectForInquiry(product: Product) {
-    setQuickViewProduct(null);
-    setSelectedForInquiry(product);
-    document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
-  }
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = location.hash.replace("#", "");
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [location.hash]);
 
   return (
     <>
@@ -66,14 +73,12 @@ export function HomePage() {
       <LivestockSection
         products={products}
         loading={loading}
-        onSelectForInquiry={handleSelectForInquiry}
-        onQuickView={setQuickViewProduct}
+        onOpenOrderModal={setOrderModalProduct}
       />
       <MeatsSection
         products={products}
         loading={loading}
-        onSelectForInquiry={handleSelectForInquiry}
-        onQuickView={setQuickViewProduct}
+        onOpenOrderModal={setOrderModalProduct}
       />
       <FarmStorySection />
       <FulfillmentSection settings={settings} />
@@ -82,11 +87,12 @@ export function HomePage() {
         selectedProduct={selectedForInquiry}
         onClearProduct={() => setSelectedForInquiry(null)}
       />
+      <AboutSection settings={settings} />
 
       <ProductQuickModal
-        product={quickViewProduct}
-        onClose={() => setQuickViewProduct(null)}
-        onReserveOrOrder={handleSelectForInquiry}
+        product={orderModalProduct}
+        settings={settings}
+        onClose={() => setOrderModalProduct(null)}
       />
     </>
   );
