@@ -105,7 +105,8 @@ export function ProductQuickModal({
   const isUnavailable = product.status === "sold" || product.status === "sold_out";
 
   const resolvedMessengerUrl =
-    settings?.messenger_url?.trim() || "https://m.me/densanfarm";
+    settings?.messenger_url?.trim() ||
+    "https://www.facebook.com/profile.php?id=61593779994123";
   const resolvedMapsUrl =
     settings?.google_maps_url?.trim() || DEFAULT_MAPS_URL;
   const pickupHours =
@@ -401,7 +402,7 @@ export function ProductQuickModal({
                   className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-[#0084FF] px-4 text-sm font-medium text-white transition-colors hover:bg-[#0073E0]"
                 >
                   <MessengerIcon className="h-4 w-4 shrink-0" />
-                  Chat Us on Messenger
+                  Message on Facebook
                 </a>
 
                 <button
@@ -541,10 +542,10 @@ export function ProductQuickModal({
               </Link>
             </div>
 
-            {/* 5. Direct Website Order / Reservation Box (Marketplace Bottom Send Box Equivalent) */}
-            <div className="rounded-xl border border-stone-border bg-cream/85 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-forest">
+            {/* 5. Direct Website Order / Reservation Section */}
+            <div className="space-y-3.5 border-t border-stone-hairline pt-4">
+              <div>
+                <h3 className="font-serif text-base font-semibold text-ink">
                   {isUnavailable
                     ? "Listing Closed"
                     : !showPrice
@@ -552,11 +553,16 @@ export function ProductQuickModal({
                     : product.listing_type === "meat"
                     ? "Order Direct from Farm"
                     : "Reserve This Animal"}
-                </span>
+                </h3>
+                {!isUnavailable && (
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    No Messenger needed — leave your details and we&apos;ll confirm directly.
+                  </p>
+                )}
               </div>
 
               {submitted ? (
-                <div className="space-y-2.5 pt-1">
+                <div className="space-y-2 rounded-xl border border-stone-border bg-cream/85 p-4">
                   <div className="inline-flex items-center gap-1.5 text-forest">
                     <CheckCircle2 className="h-4 w-4" />
                     <span className="text-xs font-semibold">
@@ -576,114 +582,155 @@ export function ProductQuickModal({
                   </p>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-2.5">
-                  <div className="grid grid-cols-2 gap-2">
+                <form
+                  onSubmit={handleSubmit}
+                  className="space-y-3 rounded-xl border border-stone-border bg-cream/75 p-4"
+                >
+                  <div>
+                    <label
+                      htmlFor="qm-buyer-name"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Your Name
+                    </label>
                     <Input
+                      id="qm-buyer-name"
                       required
                       disabled={isUnavailable}
                       value={buyerName}
                       onChange={(e) => setBuyerName(e.target.value)}
-                      placeholder="Your name"
-                      aria-label="Your name"
-                      className="h-9 text-base sm:text-xs"
+                      placeholder="Juan Dela Cruz"
+                      className="mt-1 h-10"
                     />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="qm-contact-info"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Phone / Viber / Messenger
+                    </label>
                     <Input
+                      id="qm-contact-info"
                       required
                       disabled={isUnavailable}
                       value={contactInfo}
                       onChange={(e) => setContactInfo(e.target.value)}
-                      placeholder="Phone / Messenger"
-                      aria-label="Phone or Messenger"
-                      className="h-9 text-base sm:text-xs"
+                      placeholder="0917 000 0000"
+                      className="mt-1 h-10"
                     />
                   </div>
 
-                  <div className="grid grid-cols-12 gap-2">
+                  <div className="grid grid-cols-12 gap-2.5">
                     <div className="col-span-4">
+                      <label
+                        htmlFor="qm-qty"
+                        className="block text-xs font-medium text-ink-muted"
+                      >
+                        Qty ({product.unit})
+                      </label>
                       <Input
+                        id="qm-qty"
                         type="number"
                         min="1"
                         step="any"
                         disabled={isUnavailable}
                         value={qty}
                         onChange={(e) => setQty(e.target.value)}
-                        aria-label={`Quantity in ${product.unit}`}
-                        title={`Quantity (${product.unit})`}
-                        className="h-9 font-mono text-base sm:text-xs"
+                        className="mt-1 h-10 font-mono"
                       />
                     </div>
-                    <div className="col-span-8 grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        disabled={isUnavailable}
-                        onClick={() => setFulfillment("pickup")}
-                        className={`h-9 rounded-md border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
-                          fulfillment === "pickup"
-                            ? "border-forest bg-sand text-forest"
-                            : "border-stone-border bg-card text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        Pickup
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isUnavailable}
-                        onClick={() => setFulfillment("delivery")}
-                        className={`h-9 rounded-md border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
-                          fulfillment === "delivery"
-                            ? "border-forest bg-sand text-forest"
-                            : "border-stone-border bg-card text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        Delivery
-                      </button>
+
+                    <div className="col-span-8">
+                      <span className="block text-xs font-medium text-ink-muted">
+                        Fulfillment
+                      </span>
+                      <div className="mt-1 grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isUnavailable}
+                          onClick={() => setFulfillment("pickup")}
+                          className={`h-10 rounded-md border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                            fulfillment === "pickup"
+                              ? "border-forest bg-sand text-forest"
+                              : "border-stone-border bg-card text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          Pickup
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isUnavailable}
+                          onClick={() => setFulfillment("delivery")}
+                          className={`h-10 rounded-md border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                            fulfillment === "delivery"
+                              ? "border-forest bg-sand text-forest"
+                              : "border-stone-border bg-card text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          Delivery
+                        </button>
+                      </div>
                     </div>
                   </div>
 
                   {fulfillment === "delivery" && (
-                    <Input
-                      required
-                      disabled={isUnavailable}
-                      value={deliveryAddress}
-                      onChange={(e) => setDeliveryAddress(e.target.value)}
-                      placeholder="Barangay, street & landmark"
-                      aria-label="Delivery address"
-                      className="h-9 text-base sm:text-xs"
-                    />
+                    <div>
+                      <label
+                        htmlFor="qm-delivery-address"
+                        className="block text-xs font-medium text-ink-muted"
+                      >
+                        Barangay / Delivery Address
+                      </label>
+                      <Input
+                        id="qm-delivery-address"
+                        required
+                        disabled={isUnavailable}
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Barangay, street & landmark"
+                        className="mt-1 h-10"
+                      />
+                    </div>
                   )}
 
-                  <div className="flex gap-2">
+                  <div>
+                    <label
+                      htmlFor="qm-message"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Note (optional)
+                    </label>
                     <Input
+                      id="qm-message"
                       disabled={isUnavailable}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
-                      placeholder="Available pa po? / Pickup note..."
-                      aria-label="Message to farm"
-                      className="h-9 flex-1 text-base sm:text-xs"
+                      placeholder="Available pa po? Preferred pickup day..."
+                      className="mt-1 h-10"
                     />
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={isUnavailable || submitting}
-                      variant={
-                        product.listing_type === "meat"
-                          ? "terracotta"
-                          : "default"
-                      }
-                      className="h-9 shrink-0 px-3.5"
-                    >
-                      {submitting ? "..." : submitLabel}
-                    </Button>
                   </div>
 
                   {errorMsg && (
                     <p
-                      className="text-[11px] font-medium text-[#A8531B]"
+                      className="text-xs font-medium text-[#A8531B]"
                       role="alert"
                     >
                       {errorMsg}
                     </p>
                   )}
+
+                  <Button
+                    type="submit"
+                    disabled={isUnavailable || submitting}
+                    variant={
+                      product.listing_type === "meat" ? "terracotta" : "default"
+                    }
+                    className="h-10 w-full"
+                  >
+                    {submitting ? "Sending..." : submitLabel}
+                  </Button>
                 </form>
               )}
             </div>

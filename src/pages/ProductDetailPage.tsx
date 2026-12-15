@@ -283,7 +283,7 @@ export function ProductDetailPage() {
                 className={buttonVariants({ variant: "outline", size: "lg" })}
               >
                 <MessageCircle className="h-4 w-4" />
-                Message on Messenger
+                Message on Facebook
               </a>
             )}
 

@@ -47,7 +47,7 @@ export function InquirySection({
                   className={buttonVariants({ className: "justify-start" })}
                 >
                   <MessageCircle className="h-4 w-4" />
-                  Message on Messenger
+                  Message on Facebook
                 </a>
               )}
 

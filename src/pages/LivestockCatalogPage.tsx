@@ -88,7 +88,7 @@ export function LivestockCatalogPage() {
   }, [products, listingType, category, status, search]);
 
   return (
-    <div className="mx-auto max-w-6xl px-3 py-10 sm:px-6 md:py-14">
+    <div className="mx-auto max-w-7xl px-3 py-10 sm:px-6 md:py-14">
       <Link
         to="/"
         className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-forest"
@@ -182,8 +182,8 @@ export function LivestockCatalogPage() {
       </div>
 
       {loading ? (
-        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
-          {[1, 2, 3, 4, 5, 6].map((n) => (
+        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
             <Card key={n} className="h-60 sm:h-72 animate-pulse bg-sand/40" />
           ))}
         </div>
@@ -195,7 +195,7 @@ export function LivestockCatalogPage() {
           </p>
         </Card>
       ) : (
-        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
           {filtered.map((item) => (
             <ProductCard
               key={item.id}

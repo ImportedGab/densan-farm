@@ -46,7 +46,7 @@ export function LivestockSection({
       id="livestock"
       className="scroll-mt-20 border-b border-stone-hairline bg-cream py-12 md:py-16"
     >
-      <div className="mx-auto max-w-6xl px-3 sm:px-6">
+      <div className="mx-auto max-w-7xl px-3 sm:px-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="font-serif text-2xl font-medium text-ink sm:text-3xl">
@@ -115,8 +115,8 @@ export function LivestockSection({
         </div>
 
         {loading ? (
-          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
-            {[1, 2, 3, 4].map((n) => (
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
+            {[1, 2, 3, 4, 5].map((n) => (
               <Card key={n} className="h-60 sm:h-72 animate-pulse bg-sand/40" />
             ))}
           </div>
@@ -127,7 +127,7 @@ export function LivestockSection({
             </p>
           </Card>
         ) : (
-          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
             {filtered.map((item) => (
               <ProductCard
                 key={item.id}

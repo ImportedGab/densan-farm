@@ -10,7 +10,7 @@ const KEYS = {
   products: "densan_mock_products_v1",
   inquiries: "densan_mock_inquiries_v1",
   stockLogs: "densan_mock_stock_logs_v1",
-  settings: "densan_mock_settings_v2",
+  settings: "densan_mock_settings_v5",
   session: "densan_mock_session_v1",
 } as const;
 
@@ -35,10 +35,10 @@ const nowIso = () => new Date().toISOString();
 
 export const SEED_SETTINGS: FarmSettings = {
   id: 1,
-  phone: "+63 917 000 0000",
-  viber: "+63 917 000 0000",
-  messenger_url: "https://m.me/densanfarm",
-  email: "hello@densanfarm.com",
+  phone: "09622447671",
+  viber: "09622447671",
+  messenger_url: "https://www.facebook.com/profile.php?id=61593779994123",
+  email: "densanlivestockfarm@yahoo.com",
   pickup_hours: "Monday – Sunday, 7:00 AM – 5:00 PM",
   delivery_areas: "Town Proper & nearby barangays (chilled meat delivery via insulated cooler)",
   google_maps_url: "https://maps.app.goo.gl/D7pVZM43iPLyjH8y5",

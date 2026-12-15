@@ -16,10 +16,10 @@ INSERT INTO public.farm_settings (
 )
 VALUES (
   1,
-  '+63 917 000 0000',
-  '+63 917 000 0000',
-  'https://m.me/densanfarm',
-  'hello@densanfarm.com',
+  '09622447671',
+  '09622447671',
+  'https://www.facebook.com/profile.php?id=61593779994123',
+  'densanlivestockfarm@yahoo.com',
   'Monday – Sunday, 7:00 AM – 5:00 PM',
   'Town Proper & nearby barangays (chilled meat delivery via insulated cooler)',
   'https://maps.app.goo.gl/D7pVZM43iPLyjH8y5'
