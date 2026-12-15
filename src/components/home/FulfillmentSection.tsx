@@ -1,8 +1,19 @@
 import { MapPin, Truck } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import type { FarmSettings } from "@/types/database";
 
-export function FulfillmentSection() {
+interface FulfillmentSectionProps {
+  settings: FarmSettings | null;
+}
+
+export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
+  const pickupHours =
+    settings?.pickup_hours?.trim() || "Monday – Sunday, 7:00 AM – 5:00 PM";
+  const deliveryAreas =
+    settings?.delivery_areas?.trim() || "Town Proper & neighboring barangays";
+  const mapsUrl = settings?.google_maps_url?.trim() || "";
+
   return (
     <section className="border-b border-stone-hairline bg-sand/60 py-12 md:py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
@@ -32,21 +43,23 @@ export function FulfillmentSection() {
                 Inspect live animals in person or collect pre-ordered meat packs straight from our farm gate.
               </p>
               <div className="mt-4 border-t border-stone-hairline pt-3 font-mono text-xs text-ink">
-                Hours: Monday – Sunday, 7:00 AM – 5:00 PM
+                Hours: {pickupHours}
               </div>
             </div>
 
-            <div className="mt-5">
-              <a
-                href="https://maps.google.com"
-                target="_blank"
-                rel="noreferrer"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                <MapPin className="h-4 w-4" />
-                Open in Google Maps
-              </a>
-            </div>
+            {mapsUrl && (
+              <div className="mt-5">
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <MapPin className="h-4 w-4" />
+                  Open in Google Maps
+                </a>
+              </div>
+            )}
           </Card>
 
           {/* Delivery Card */}
@@ -65,12 +78,15 @@ export function FulfillmentSection() {
                 Meats travel in insulated coolers at 0–4°C. Livestock transport can be arranged upon confirmation.
               </p>
               <div className="mt-4 border-t border-stone-hairline pt-3 font-mono text-xs text-ink">
-                Areas: Town Proper &amp; neighboring barangays
+                Areas: {deliveryAreas}
               </div>
             </div>
 
             <div className="mt-5">
-              <a href="#contact" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <a
+                href="#contact"
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
                 Check Delivery Availability
               </a>
             </div>

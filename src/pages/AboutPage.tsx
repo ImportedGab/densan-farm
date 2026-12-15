@@ -1,9 +1,22 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { getFarmSettings } from "@/services/settingsService";
+import type { FarmSettings } from "@/types/database";
 
 export function AboutPage() {
+  const [settings, setSettings] = useState<FarmSettings | null>(null);
+
+  useEffect(() => {
+    void getFarmSettings().then(setSettings);
+  }, []);
+
+  const pickupHours =
+    settings?.pickup_hours?.trim() || "Monday – Sunday, 7:00 AM – 5:00 PM";
+  const mapsUrl = settings?.google_maps_url?.trim() || "";
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 md:py-14">
       <Link
@@ -47,19 +60,21 @@ export function AboutPage() {
             Farm Gate Pickup
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-            Open daily 7:00 AM – 5:00 PM for scheduled livestock viewing and pre-ordered chilled meat collection.
+            {pickupHours}. Open for scheduled livestock viewing and pre-ordered chilled meat collection.
           </p>
-          <div className="mt-4">
-            <a
-              href="https://maps.google.com"
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <MapPin className="h-4 w-4" />
-              Open in Google Maps
-            </a>
-          </div>
+          {mapsUrl && (
+            <div className="mt-4">
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <MapPin className="h-4 w-4" />
+                Open in Google Maps
+              </a>
+            </div>
+          )}
         </Card>
       </div>
     </div>

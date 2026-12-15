@@ -1,38 +1,41 @@
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ProductCard } from "@/components/catalog/ProductCard";
 import { Card } from "@/components/ui/card";
+import type { Product } from "@/types/database";
 
 const MEAT_CATEGORIES = ["All", "Beef", "Pork", "Goat", "Poultry"] as const;
 
-const PREVIEW_CUTS = [
-  {
-    sku: "DF-M01",
-    category: "Beef",
-    name: "Grass-Fed Ribeye",
-    specs: "1 kg pack · Vacuum-sealed",
-    price: "₱540",
-    unit: "/ kg",
-    statusLabel: "Limited",
-    badgeVariant: "limited" as const,
-  },
-  {
-    sku: "DF-M02",
-    category: "Pork",
-    name: "Fresh Pork Belly (Liempo)",
-    specs: "1 kg pack · Chilled 0–4°C",
-    price: "₱360",
-    unit: "/ kg",
-    statusLabel: "In Stock",
-    badgeVariant: "available" as const,
-  },
-];
+interface MeatsSectionProps {
+  products: Product[];
+  loading: boolean;
+  onSelectForInquiry: (product: Product) => void;
+  onQuickView: (product: Product) => void;
+}
 
-export function MeatsSection() {
+export function MeatsSection({
+  products,
+  loading,
+  onSelectForInquiry,
+  onQuickView,
+}: MeatsSectionProps) {
   const [activeCut, setActiveCut] = useState<string>("All");
 
+  const filtered = products.filter((item) => {
+    if (item.listing_type !== "meat") return false;
+    if (
+      activeCut !== "All" &&
+      item.category.toLowerCase() !== activeCut.toLowerCase()
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   return (
-    <section id="meats" className="scroll-mt-20 border-b border-stone-hairline bg-sand/60 py-12 md:py-16">
+    <section
+      id="meats"
+      className="scroll-mt-20 border-b border-stone-hairline bg-sand/60 py-12 md:py-16"
+    >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div>
           <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
@@ -44,7 +47,11 @@ export function MeatsSection() {
         </div>
 
         {/* Cut Filter Strip */}
-        <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter farm meats by cut">
+        <div
+          className="mt-6 flex flex-wrap gap-2"
+          role="group"
+          aria-label="Filter farm meats by cut"
+        >
           {MEAT_CATEGORIES.map((cut) => {
             const active = activeCut === cut;
             return (
@@ -64,52 +71,30 @@ export function MeatsSection() {
           })}
         </div>
 
-        {/* Sprint 1 Preview Shell Grid (wired to Supabase in Sprints 2–3) */}
-        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {PREVIEW_CUTS.filter(
-            (item) => activeCut === "All" || item.category === activeCut
-          ).map((item) => (
-            <Card key={item.sku} className="flex flex-col overflow-hidden">
-              <div className="relative aspect-[16/10] bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
-                <span className="font-mono text-xs uppercase tracking-wider text-ink-subtle">
-                  Photo · {item.category} Cut
-                </span>
-                <Badge variant={item.badgeVariant} className="absolute top-2.5 right-2.5">
-                  {item.statusLabel}
-                </Badge>
-              </div>
-              <div className="flex flex-1 flex-col justify-between gap-4 p-4">
-                <div>
-                  <p className="font-mono text-xs text-ink-subtle">
-                    {item.sku} · {item.category}
-                  </p>
-                  <h3 className="mt-0.5 font-serif text-lg font-medium text-ink">{item.name}</h3>
-                  <p className="mt-1 font-mono text-xs text-ink-muted">{item.specs}</p>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-stone-hairline pt-3">
-                  <span className="font-mono text-base font-semibold text-ink">
-                    {item.price}{" "}
-                    <span className="text-xs font-normal text-ink-subtle">{item.unit}</span>
-                  </span>
-                  <a href="#contact">
-                    <Button variant="terracotta" size="sm">
-                      Order Cut
-                    </Button>
-                  </a>
-                </div>
-              </div>
-            </Card>
-          ))}
-
-          <Card className="flex flex-col items-center justify-center border-dashed bg-cream/60 p-6 text-center">
-            <p className="font-mono text-xs uppercase tracking-wider text-ink-subtle">
-              Live Butcher Board
-            </p>
-            <p className="mt-2 text-sm text-ink-muted">
-              Real-time stock counts &amp; cold-chain notes connect in Sprint 2–3.
+        {loading ? (
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <Card key={n} className="h-72 animate-pulse bg-cream/60" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <Card className="mt-6 border-dashed bg-cream/60 p-8 text-center">
+            <p className="text-sm text-ink-muted">
+              No meat cuts match this filter right now.
             </p>
           </Card>
-        </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((item) => (
+              <ProductCard
+                key={item.id}
+                product={item}
+                onSelectForInquiry={onSelectForInquiry}
+                onQuickView={onQuickView}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
