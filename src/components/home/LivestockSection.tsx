@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { Card } from "@/components/ui/card";
 import type { Product, ProductStatus } from "@/types/database";
 
-const LIVESTOCK_CATEGORIES = ["All", "Cattle", "Hogs", "Goats", "Poultry"] as const;
+const DEFAULT_LIVESTOCK_CATEGORIES = ["Cattle", "Hogs", "Goats", "Poultry"] as const;
 const LIVESTOCK_STATUSES: { label: string; value: "all" | ProductStatus }[] = [
   { label: "All", value: "all" },
   { label: "Available", value: "available" },
@@ -26,6 +26,25 @@ export function LivestockSection({
 }: LivestockSectionProps) {
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [activeStatus, setActiveStatus] = useState<"all" | ProductStatus>("all");
+
+  const categories = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = ["All"];
+    const add = (c: string) => {
+      const clean = c.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(clean);
+      }
+    };
+    DEFAULT_LIVESTOCK_CATEGORIES.forEach(add);
+    products
+      .filter((p) => p.listing_type === "livestock")
+      .forEach((p) => add(p.category));
+    return list;
+  }, [products]);
 
   const filtered = products.filter((item) => {
     if (item.listing_type !== "livestock") return false;
@@ -70,18 +89,17 @@ export function LivestockSection({
             role="group"
             aria-label="Filter livestock by category"
           >
-            {LIVESTOCK_CATEGORIES.map((category) => {
+            {categories.map((category) => {
               const active = activeCategory === category;
               return (
                 <button
                   key={category}
                   type="button"
                   onClick={() => setActiveCategory(category)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-forest text-cream"
-                      : "border border-stone-border bg-card text-ink-muted hover:text-ink"
-                  }`}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${active
+                    ? "bg-forest text-cream"
+                    : "border border-stone-border bg-card text-ink-muted hover:text-ink"
+                    }`}
                 >
                   {category}
                 </button>
@@ -101,11 +119,10 @@ export function LivestockSection({
                   key={st.value}
                   type="button"
                   onClick={() => setActiveStatus(st.value)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-sand text-ink"
-                      : "text-ink-muted hover:text-ink"
-                  }`}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${active
+                    ? "bg-sand text-ink"
+                    : "text-ink-muted hover:text-ink"
+                    }`}
                 >
                   {st.label}
                 </button>

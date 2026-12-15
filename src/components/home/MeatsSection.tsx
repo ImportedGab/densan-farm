@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { Card } from "@/components/ui/card";
 import type { Product } from "@/types/database";
 
-const MEAT_CATEGORIES = ["All", "Beef", "Pork", "Goat", "Poultry"] as const;
+const DEFAULT_MEAT_CATEGORIES = ["Beef", "Pork", "Goat", "Poultry"] as const;
 
 interface MeatsSectionProps {
   products: Product[];
@@ -17,6 +17,25 @@ export function MeatsSection({
   onOpenOrderModal,
 }: MeatsSectionProps) {
   const [activeCut, setActiveCut] = useState<string>("All");
+
+  const cutCategories = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = ["All"];
+    const add = (c: string) => {
+      const clean = c.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(clean);
+      }
+    };
+    DEFAULT_MEAT_CATEGORIES.forEach(add);
+    products
+      .filter((p) => p.listing_type === "meat")
+      .forEach((p) => add(p.category));
+    return list;
+  }, [products]);
 
   const filtered = products.filter((item) => {
     if (item.listing_type !== "meat") return false;
@@ -47,18 +66,17 @@ export function MeatsSection({
           role="group"
           aria-label="Filter farm meats by cut"
         >
-          {MEAT_CATEGORIES.map((cut) => {
+          {cutCategories.map((cut) => {
             const active = activeCut === cut;
             return (
               <button
                 key={cut}
                 type="button"
                 onClick={() => setActiveCut(cut)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? "bg-terracotta text-cream"
-                    : "border border-stone-border bg-card text-ink-muted hover:text-ink"
-                }`}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${active
+                  ? "bg-terracotta text-cream"
+                  : "border border-stone-border bg-card text-ink-muted hover:text-ink"
+                  }`}
               >
                 {cut}
               </button>

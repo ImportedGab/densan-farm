@@ -1,6 +1,6 @@
 export type StaffRole = "admin" | "inventory" | "sales" | "marketing";
 export type ListingType = "livestock" | "meat";
-export type ProductUnit = "head" | "batch" | "kg" | "pack";
+export type ProductUnit = "head" | "batch" | "kg" | "pack" | (string & {});
 export type ProductStatus =
   | "available"
   | "reserved"

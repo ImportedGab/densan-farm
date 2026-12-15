@@ -1,7 +1,24 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { ImagePlus, Trash2, X } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Plus,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
 import { StatusBadge } from "@/components/catalog/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { CreatableSelect } from "@/components/ui/creatable-select";
 import { Input } from "@/components/ui/input";
 import { compressProductImage } from "@/lib/imageCompression";
 import { saveProduct, uploadProductPhoto } from "@/services/productService";
@@ -15,6 +32,8 @@ import {
 
 const LIVESTOCK_CATEGORIES = ["Cattle", "Hogs", "Goats", "Poultry"] as const;
 const MEAT_CATEGORIES = ["Beef", "Pork", "Goat", "Poultry"] as const;
+const LIVESTOCK_UNITS = ["head", "batch"] as const;
+const MEAT_UNITS = ["kg", "pack"] as const;
 
 interface ProductFormModalProps {
   open: boolean;
@@ -87,8 +106,10 @@ export function ProductFormModal({
   const [packaging, setPackaging] = useState("1 kg vacuum-sealed");
   const [coldChain, setColdChain] = useState("Chilled 0–4°C");
 
-  // Images
+  // Images & Gallery Stage
   const [images, setImages] = useState<string[]>([]);
+  const [activeImg, setActiveImg] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
 
@@ -133,6 +154,7 @@ export function ProductFormModal({
       );
       setColdChain(String(existingProduct.details.cold_chain ?? "Chilled 0–4°C"));
       setImages(existingProduct.images ?? []);
+      setActiveImg(0);
     } else {
       const initialType: ListingType = "livestock";
       const initialCat = "Cattle";
@@ -156,6 +178,7 @@ export function ProductFormModal({
       setPackaging("1 kg vacuum-sealed");
       setColdChain("Chilled 0–4°C");
       setImages([]);
+      setActiveImg(0);
     }
 
     setUploadNote(null);
@@ -165,11 +188,29 @@ export function ProductFormModal({
   useEffect(() => {
     if (!open) return;
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) onClose();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
+
+  const categoryOptions = useMemo(() => {
+    const defaults: readonly string[] =
+      listingType === "livestock" ? LIVESTOCK_CATEGORIES : MEAT_CATEGORIES;
+    const fromExisting = allProducts
+      .filter((p) => p.listing_type === listingType)
+      .map((p) => p.category);
+    return Array.from(new Set([...defaults, ...fromExisting]));
+  }, [listingType, allProducts]);
+
+  const unitOptions = useMemo(() => {
+    const defaults: readonly string[] =
+      listingType === "livestock" ? LIVESTOCK_UNITS : MEAT_UNITS;
+    const fromExisting = allProducts
+      .filter((p) => p.listing_type === listingType)
+      .map((p) => String(p.unit));
+    return Array.from(new Set([...defaults, ...fromExisting]));
+  }, [listingType, allProducts]);
 
   if (!open) return null;
 
@@ -191,9 +232,9 @@ export function ProductFormModal({
     }
   }
 
-  async function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    if (files.length === 0) return;
+  async function processFiles(files: File[]) {
+    const imageFiles = files.filter((f) => f.type.startsWith("image/"));
+    if (imageFiles.length === 0) return;
 
     setUploadingPhoto(true);
     setErrorMsg(null);
@@ -204,7 +245,7 @@ export function ProductFormModal({
       let totalOriginal = 0;
       let totalCompressed = 0;
 
-      for (const rawFile of files) {
+      for (const rawFile of imageFiles) {
         totalOriginal += rawFile.size;
         const compressed = await compressProductImage(rawFile);
         totalCompressed += compressed.size;
@@ -212,9 +253,15 @@ export function ProductFormModal({
         uploadedUrls.push(url);
       }
 
-      setImages((prev) => [...prev, ...uploadedUrls]);
+      setImages((prev) => {
+        const next = [...prev, ...uploadedUrls];
+        setActiveImg(next.length - uploadedUrls.length);
+        return next;
+      });
       setUploadNote(
-        `Optimized ${files.length} photo${files.length > 1 ? "s" : ""} (${formatKB(totalOriginal)} → ${formatKB(totalCompressed)})`
+        `Optimized ${imageFiles.length} photo${
+          imageFiles.length > 1 ? "s" : ""
+        } (${formatKB(totalOriginal)} → ${formatKB(totalCompressed)})`
       );
     } catch (err) {
       setErrorMsg(
@@ -226,6 +273,36 @@ export function ProductFormModal({
         fileInputRef.current.value = "";
       }
     }
+  }
+
+  function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    void processFiles(files);
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    const files = Array.from(e.dataTransfer.files ?? []);
+    void processFiles(files);
+  }
+
+  function handleRemoveCurrentPhoto() {
+    setImages((prev) => {
+      const next = prev.filter((_, idx) => idx !== activeImg);
+      setActiveImg((curr) => Math.max(0, Math.min(curr, next.length - 1)));
+      return next;
+    });
+  }
+
+  function handleMakeCover() {
+    if (activeImg <= 0 || activeImg >= images.length) return;
+    setImages((prev) => {
+      const chosen = prev[activeImg];
+      const rest = prev.filter((_, idx) => idx !== activeImg);
+      return [chosen, ...rest];
+    });
+    setActiveImg(0);
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -241,8 +318,11 @@ export function ProductFormModal({
 
     const parsedPrice =
       showPrice && priceStr.trim() !== "" ? Number(priceStr) : null;
-    if (showPrice && (parsedPrice === null || !Number.isFinite(parsedPrice) || parsedPrice < 0)) {
-      setErrorMsg("Enter a valid PHP price, or turn on 'Ask for Price'.");
+    if (
+      showPrice &&
+      (parsedPrice === null || !Number.isFinite(parsedPrice) || parsedPrice < 0)
+    ) {
+      setErrorMsg("Enter a valid PHP price, or switch to 'Ask for Price'.");
       return;
     }
 
@@ -301,547 +381,696 @@ export function ProductFormModal({
     }
   }
 
-  const categoryOptions =
-    listingType === "livestock" ? LIVESTOCK_CATEGORIES : MEAT_CATEGORIES;
   const previewMeatStatus = computeMeatStatus(
     Math.max(0, Number(stockQty) || 0),
     Math.max(0, Number(lowStockThreshold) || 0)
   );
+  const liveStatus: ProductStatus =
+    listingType === "meat" ? previewMeatStatus : livestockStatus;
+
+  const hasImages = images.length > 0;
+  const currentImage = hasImages ? images[activeImg] ?? images[0] : null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 backdrop-blur-[2px] lg:items-center lg:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="product-form-title"
       onClick={onClose}
     >
       <div
-        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-xl sm:rounded-xl"
+        className="flex h-[95vh] w-full max-w-6xl flex-col overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[88vh] lg:max-h-[820px] lg:flex-row lg:overflow-hidden lg:rounded-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-hairline bg-card px-5 py-3.5 sm:px-6">
-          <h2
-            id="product-form-title"
-            className="font-serif text-xl font-medium text-ink"
-          >
-            {existingProduct ? `Edit ${existingProduct.sku}` : "Add New Product"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close form"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-sand/70 hover:text-ink cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+        {/* Hidden File Picker */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleFileSelect}
+          className="hidden"
+        />
+
+        {/* =================================================================
+            LEFT PANE: Live Marketplace Photo Stage (Matches Buyer Modal)
+           ================================================================= */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          className={`relative flex aspect-[4/3] w-full shrink-0 flex-col justify-between overflow-hidden bg-[#181B18] sm:aspect-[16/10] lg:aspect-auto lg:h-full lg:flex-1 ${
+            isDragging ? "ring-2 ring-inset ring-cream/70" : ""
+          }`}
+        >
+          {/* Ambient Blurred Photo Backdrop */}
+          {currentImage && (
+            <img
+              src={currentImage}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
+            />
+          )}
+
+          {/* Top Bar Inside Photo Stage (Close + Brand Badge + Add Photo Controls) */}
+          <div className="relative z-20 flex items-center justify-between gap-2 p-3.5 sm:p-4">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close form"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ink/70 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-forest font-serif text-base font-semibold text-cream shadow-sm">
+                D
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {images.length > 1 && (
+                <span className="rounded-full bg-ink/65 px-2.5 py-1 font-mono text-xs text-cream backdrop-blur-sm">
+                  {activeImg + 1} / {images.length}
+                </span>
+              )}
+
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-cream/95 px-3.5 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-cream disabled:opacity-60 cursor-pointer"
+              >
+                <ImagePlus className="h-3.5 w-3.5 text-forest" />
+                {uploadingPhoto ? "Compressing..." : "Add Photos"}
+              </button>
+            </div>
+          </div>
+
+          {/* Center Main Image Preview or Upload Dropzone */}
+          <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-4 py-2 sm:px-12">
+            {currentImage ? (
+              <>
+                <img
+                  src={currentImage}
+                  alt={name || sku || "Product preview"}
+                  className="max-h-full max-w-full rounded-sm object-contain shadow-lg"
+                />
+
+                {/* Quick Photo Actions Overlay (Cover / Delete) */}
+                <div className="absolute bottom-3 right-4 flex items-center gap-1.5">
+                  {activeImg === 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-ink/75 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-cream backdrop-blur-sm">
+                      <Star className="h-3 w-3 fill-current text-[#F2DFBA]" />
+                      Cover Photo
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleMakeCover}
+                      className="inline-flex items-center gap-1 rounded-full bg-ink/75 px-2.5 py-1 text-xs font-medium text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+                    >
+                      <Star className="h-3 w-3" />
+                      Set as Cover
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleRemoveCurrentPhoto}
+                    aria-label="Remove current photo"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-ink/75 text-cream backdrop-blur-sm transition-colors hover:bg-[#A8531B] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-white/5 px-10 py-12 text-center transition-colors hover:border-cream/45 hover:bg-white/10 cursor-pointer"
+              >
+                <ImagePlus className="h-7 w-7 text-cream/75" />
+                <span className="mt-3 font-mono text-xs uppercase tracking-widest text-sand/80">
+                  {sku || "NEW"} · {category}
+                </span>
+                <span className="mt-1.5 font-serif text-lg text-cream/95">
+                  {uploadingPhoto
+                    ? "Optimizing photo..."
+                    : "Click or drop photos here"}
+                </span>
+                <span className="mt-1 text-xs text-sand/65">
+                  Auto-compressed for fast mobile loading
+                </span>
+              </button>
+            )}
+
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImg(
+                      (prev) => (prev - 1 + images.length) % images.length
+                    )
+                  }
+                  aria-label="Previous photo"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-full bg-ink/65 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImg((prev) => (prev + 1) % images.length)
+                  }
+                  aria-label="Next photo"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-full bg-ink/65 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Bottom Thumbnail Strip + Compression Toast */}
+          <div className="relative z-20 flex min-h-12 flex-col items-center justify-center gap-1.5 px-4 pb-3 pt-1">
+            {uploadNote && (
+              <span className="rounded-full bg-forest/90 px-3 py-0.5 font-mono text-[11px] text-cream shadow-xs">
+                {uploadNote}
+              </span>
+            )}
+
+            {images.length > 0 && (
+              <div className="flex max-w-full items-center gap-2 overflow-x-auto rounded-lg bg-ink/55 p-1.5 backdrop-blur-sm">
+                {images.map((src, idx) => (
+                  <button
+                    key={`${src.slice(0, 28)}-${idx}`}
+                    type="button"
+                    onClick={() => setActiveImg(idx)}
+                    aria-label={`Preview photo ${idx + 1}`}
+                    className={`relative h-11 w-12 shrink-0 overflow-hidden rounded transition-opacity cursor-pointer ${
+                      activeImg === idx
+                        ? "ring-2 ring-cream opacity-100"
+                        : "opacity-55 hover:opacity-90"
+                    }`}
+                  >
+                    <img
+                      src={src}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                    {idx === 0 && (
+                      <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-0.5 text-center font-mono text-[8px] uppercase text-cream">
+                        Cover
+                      </span>
+                    )}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Add more photos"
+                  title="Add more photos"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded border border-dashed border-white/30 text-cream/80 transition-colors hover:border-cream hover:text-cream cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-6">
-          {/* Listing Type */}
-          <div>
-            <span className="block font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
-              Product Type
-            </span>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleTypeSwitch("livestock")}
-                className={`rounded-md border py-2 text-sm font-medium transition-colors cursor-pointer ${
-                  listingType === "livestock"
-                    ? "border-forest bg-forest text-cream"
-                    : "border-stone-border bg-card text-ink-muted hover:text-ink"
-                }`}
-              >
-                Live Animal
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeSwitch("meat")}
-                className={`rounded-md border py-2 text-sm font-medium transition-colors cursor-pointer ${
-                  listingType === "meat"
-                    ? "border-terracotta bg-terracotta text-cream"
-                    : "border-stone-border bg-card text-ink-muted hover:text-ink"
-                }`}
-              >
-                Farm Meat / Cut
-              </button>
-            </div>
-          </div>
-
-          {/* Category + SKU */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* =================================================================
+            RIGHT PANE: Marketplace Listing Editor Sidebar
+           ================================================================= */}
+        <form
+          onSubmit={handleSubmit}
+          className="flex w-full flex-col bg-card lg:h-full lg:w-[440px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-stone-border xl:w-[460px]"
+        >
+          {/* Sticky Sidebar Header */}
+          <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-stone-hairline bg-card/95 px-5 py-3.5 backdrop-blur-xs sm:px-6">
             <div>
-              <label
-                htmlFor="prod-category"
-                className="block text-xs font-medium text-ink-muted"
+              <p className="font-mono text-[11px] text-ink-subtle">
+                {sku || "NEW"} · {category}
+              </p>
+              <h2
+                id="product-form-title"
+                className="font-serif text-xl font-medium text-ink"
               >
-                Category
-              </label>
-              <select
-                id="prod-category"
-                value={category}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                className="mt-1 flex h-10 w-full rounded-md border border-stone-border bg-card px-3 py-2 text-base md:text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
-              >
-                {categoryOptions.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+                {existingProduct
+                  ? `Edit ${existingProduct.sku}`
+                  : "Add New Product"}
+              </h2>
             </div>
 
-            <div>
-              <label
-                htmlFor="prod-sku"
-                className="block text-xs font-medium text-ink-muted"
-              >
-                SKU / Batch ID
-              </label>
-              <Input
-                id="prod-sku"
-                required
-                value={sku}
-                onChange={(e) => setSku(e.target.value.toUpperCase())}
-                placeholder="DF-C01"
-                className="mt-1 font-mono uppercase"
-              />
-            </div>
+            <StatusBadge status={liveStatus} listingType={listingType} />
           </div>
 
-          {/* Name & Description */}
-          <div>
-            <label
-              htmlFor="prod-name"
-              className="block text-xs font-medium text-ink-muted"
-            >
-              Product Name
-            </label>
-            <Input
-              id="prod-name"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={
-                listingType === "livestock"
-                  ? "e.g. Brahman Cross Heifer"
-                  : "e.g. Grass-Fed Beef Ribeye"
-              }
-              className="mt-1"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="prod-desc"
-              className="block text-xs font-medium text-ink-muted"
-            >
-              Description
-            </label>
-            <textarea
-              id="prod-desc"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Short notes on raising, cut trim, or temperament"
-              className="mt-1 w-full rounded-md border border-stone-border bg-card px-3 py-2 text-base md:text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
-            />
-          </div>
-
-          {/* Pricing + Ask for Price Toggle */}
-          <div className="rounded-lg border border-stone-hairline bg-cream/70 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
+          {/* Scrollable Form Fields */}
+          <div className="flex-1 space-y-4 p-5 sm:p-6">
+            {/* 1. Product Type + Category & SKU */}
+            <div className="space-y-3.5">
               <div>
-                <p className="text-sm font-medium text-ink">Pricing Mode</p>
-                <p className="text-xs text-ink-muted">
-                  {showPrice
-                    ? "Exact PHP price shown on card"
-                    : "Shows 'Ask for Price' & 'Inquire for Price'"}
-                </p>
+                <span className="block font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
+                  Product Type
+                </span>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleTypeSwitch("livestock")}
+                    className={`rounded-md border py-2 text-xs font-medium transition-colors cursor-pointer sm:text-sm ${
+                      listingType === "livestock"
+                        ? "border-forest bg-forest text-cream"
+                        : "border-stone-border bg-card text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    Live Animal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTypeSwitch("meat")}
+                    className={`rounded-md border py-2 text-xs font-medium transition-colors cursor-pointer sm:text-sm ${
+                      listingType === "meat"
+                        ? "border-terracotta bg-terracotta text-cream"
+                        : "border-stone-border bg-card text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    Farm Meat / Cut
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPrice((prev) => !prev)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                  showPrice
-                    ? "bg-forest text-cream"
-                    : "bg-terracotta text-cream"
-                }`}
-              >
-                {showPrice ? "Showing Price" : "Ask for Price"}
-              </button>
-            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {showPrice && (
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
-                    htmlFor="prod-price"
+                    htmlFor="prod-category"
                     className="block text-xs font-medium text-ink-muted"
                   >
-                    Price (PHP ₱)
+                    Category
+                  </label>
+                  <CreatableSelect
+                    id="prod-category"
+                    value={category}
+                    options={categoryOptions}
+                    onChange={handleCategoryChange}
+                    addLabel="Add category..."
+                    addPlaceholder="e.g. Sheep, Duck"
+                    normalizeNewOption={(raw) => {
+                      const clean = raw.trim();
+                      if (!clean) return "";
+                      return clean.charAt(0).toUpperCase() + clean.slice(1);
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="prod-sku"
+                    className="block text-xs font-medium text-ink-muted"
+                  >
+                    SKU / Batch ID
                   </label>
                   <Input
-                    id="prod-price"
-                    type="number"
-                    min="0"
-                    step="any"
-                    required={showPrice}
-                    value={priceStr}
-                    onChange={(e) => setPriceStr(e.target.value)}
-                    placeholder={listingType === "livestock" ? "62000" : "540"}
-                    className="mt-1 font-mono"
+                    id="prod-sku"
+                    required
+                    value={sku}
+                    onChange={(e) => setSku(e.target.value.toUpperCase())}
+                    placeholder="DF-C01"
+                    className="mt-1 font-mono uppercase"
                   />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="prod-name"
+                  className="block text-xs font-medium text-ink-muted"
+                >
+                  Product Name
+                </label>
+                <Input
+                  id="prod-name"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={
+                    listingType === "livestock"
+                      ? "e.g. Brahman Cross Heifer"
+                      : "e.g. Grass-Fed Beef Ribeye"
+                  }
+                  className="mt-1"
+                />
+              </div>
+            </div>
+
+            {/* 2. Pricing & Selling Unit */}
+            <div className="space-y-3 rounded-lg border border-stone-hairline bg-cream/70 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-ink">Pricing Mode</p>
+                  <p className="text-[11px] text-ink-muted">
+                    {showPrice
+                      ? "Exact PHP price shown"
+                      : "Displays 'Ask for Price'"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPrice((prev) => !prev)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    showPrice
+                      ? "bg-forest text-cream"
+                      : "bg-terracotta text-cream"
+                  }`}
+                >
+                  {showPrice ? "Showing Price" : "Ask for Price"}
+                </button>
+              </div>
+
+              <div
+                className={`grid gap-3 ${
+                  showPrice ? "grid-cols-2" : "grid-cols-1"
+                }`}
+              >
+                {showPrice && (
+                  <div>
+                    <label
+                      htmlFor="prod-price"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Price (PHP ₱)
+                    </label>
+                    <Input
+                      id="prod-price"
+                      type="number"
+                      min="0"
+                      step="any"
+                      required={showPrice}
+                      value={priceStr}
+                      onChange={(e) => setPriceStr(e.target.value)}
+                      placeholder={listingType === "livestock" ? "62000" : "540"}
+                      className="mt-1 font-mono"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="prod-unit"
+                    className="block text-xs font-medium text-ink-muted"
+                  >
+                    Selling Unit
+                  </label>
+                  <CreatableSelect
+                    id="prod-unit"
+                    value={unit}
+                    options={unitOptions}
+                    onChange={(nextUnit) => setUnit(nextUnit)}
+                    addLabel="Add unit..."
+                    addPlaceholder="e.g. tray, piece, box"
+                    formatOption={(u) => `per ${u}`}
+                    normalizeNewOption={(raw) =>
+                      raw
+                        .trim()
+                        .replace(/^per\s+/i, "")
+                        .replace(/^\/\s*/, "")
+                        .toLowerCase()
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Details Section (Matches Marketplace Details Hierarchy) */}
+            <div className="space-y-3.5 border-t border-stone-hairline pt-4">
+              <h3 className="font-serif text-base font-semibold text-ink">
+                Details &amp; Stock
+              </h3>
+
+              {listingType === "livestock" ? (
+                <div className="grid grid-cols-12 gap-2.5">
+                  <div className="col-span-8">
+                    <span className="block text-xs font-medium text-ink-muted">
+                      Availability
+                    </span>
+                    <div className="mt-1 grid grid-cols-3 gap-1.5">
+                      {(["available", "reserved", "sold"] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setLivestockStatus(st)}
+                          className={`h-10 rounded-md border text-xs font-medium capitalize transition-colors cursor-pointer ${
+                            livestockStatus === st
+                              ? "border-forest bg-sand text-forest"
+                              : "border-stone-border bg-card text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="col-span-4">
+                    <label
+                      htmlFor="prod-head-qty"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Count ({unit})
+                    </label>
+                    <Input
+                      id="prod-head-qty"
+                      type="number"
+                      min="0"
+                      value={stockQty}
+                      onChange={(e) => setStockQty(e.target.value)}
+                      className="mt-1 font-mono"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="prod-meat-qty"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Current Stock ({unit})
+                    </label>
+                    <Input
+                      id="prod-meat-qty"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={stockQty}
+                      onChange={(e) => setStockQty(e.target.value)}
+                      className="mt-1 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="prod-low-threshold"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Low-Stock Alert ({unit})
+                    </label>
+                    <Input
+                      id="prod-low-threshold"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={lowStockThreshold}
+                      onChange={(e) => setLowStockThreshold(e.target.value)}
+                      className="mt-1 font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {listingType === "livestock" ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="spec-breed"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Breed
+                    </label>
+                    <Input
+                      id="spec-breed"
+                      value={breed}
+                      onChange={(e) => setBreed(e.target.value)}
+                      placeholder="Brahman Cross"
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="spec-age"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Age
+                    </label>
+                    <Input
+                      id="spec-age"
+                      value={age}
+                      onChange={(e) => setAge(e.target.value)}
+                      placeholder="14 mos"
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="spec-weight"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Est. Weight (kg)
+                    </label>
+                    <Input
+                      id="spec-weight"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={weightKg}
+                      onChange={(e) => setWeightKg(e.target.value)}
+                      placeholder="280"
+                      className="mt-1 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="spec-vaccines"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Vaccines / Health
+                    </label>
+                    <Input
+                      id="spec-vaccines"
+                      value={vaccines}
+                      onChange={(e) => setVaccines(e.target.value)}
+                      placeholder="Hemosep & Dewormed"
+                      className="mt-1"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="col-span-2">
+                    <label
+                      htmlFor="spec-cut"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Cut Type
+                    </label>
+                    <Input
+                      id="spec-cut"
+                      value={cutType}
+                      onChange={(e) => setCutType(e.target.value)}
+                      placeholder="Ribeye Steak"
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="spec-pack"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Packaging
+                    </label>
+                    <Input
+                      id="spec-pack"
+                      value={packaging}
+                      onChange={(e) => setPackaging(e.target.value)}
+                      placeholder="1 kg vacuum-sealed"
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="spec-cold"
+                      className="block text-xs font-medium text-ink-muted"
+                    >
+                      Cold Chain
+                    </label>
+                    <Input
+                      id="spec-cold"
+                      value={coldChain}
+                      onChange={(e) => setColdChain(e.target.value)}
+                      placeholder="Chilled 0–4°C"
+                      className="mt-1"
+                    />
+                  </div>
                 </div>
               )}
 
               <div>
                 <label
-                  htmlFor="prod-unit"
+                  htmlFor="prod-desc"
                   className="block text-xs font-medium text-ink-muted"
                 >
-                  Selling Unit
+                  Description
                 </label>
-                <select
-                  id="prod-unit"
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value as ProductUnit)}
-                  className="mt-1 flex h-10 w-full rounded-md border border-stone-border bg-card px-3 py-2 text-base md:text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
-                >
-                  {listingType === "livestock" ? (
-                    <>
-                      <option value="head">per head</option>
-                      <option value="batch">per batch</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="kg">per kg</option>
-                      <option value="pack">per pack</option>
-                    </>
-                  )}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Inventory / Stock Status */}
-          {listingType === "livestock" ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-              <div className="sm:col-span-8">
-                <span className="block text-xs font-medium text-ink-muted">
-                  Availability Status
-                </span>
-                <div className="mt-1 grid grid-cols-3 gap-2">
-                  {(["available", "reserved", "sold"] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setLivestockStatus(st)}
-                      className={`h-10 rounded-md border text-xs font-medium capitalize transition-colors cursor-pointer ${
-                        livestockStatus === st
-                          ? "border-forest bg-sand text-forest"
-                          : "border-stone-border bg-card text-ink-muted hover:text-ink"
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="sm:col-span-4">
-                <label
-                  htmlFor="prod-head-qty"
-                  className="block text-xs font-medium text-ink-muted"
-                >
-                  Count ({unit})
-                </label>
-                <Input
-                  id="prod-head-qty"
-                  type="number"
-                  min="0"
-                  value={stockQty}
-                  onChange={(e) => setStockQty(e.target.value)}
-                  className="mt-1 font-mono"
+                <textarea
+                  id="prod-desc"
+                  rows={3}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Short notes on raising, cut trim, or temperament"
+                  className="mt-1 w-full rounded-md border border-stone-border bg-card px-3 py-2 text-base text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 md:text-sm"
                 />
               </div>
             </div>
-          ) : (
-            <div className="rounded-lg border border-stone-hairline bg-cream/70 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-ink">
-                  Meat Stock Level
-                </span>
-                <StatusBadge status={previewMeatStatus} listingType="meat" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="prod-meat-qty"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Current Stock ({unit})
-                  </label>
-                  <Input
-                    id="prod-meat-qty"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={stockQty}
-                    onChange={(e) => setStockQty(e.target.value)}
-                    className="mt-1 font-mono"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="prod-low-threshold"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Low-Stock Alert ({unit})
-                  </label>
-                  <Input
-                    id="prod-low-threshold"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={lowStockThreshold}
-                    onChange={(e) => setLowStockThreshold(e.target.value)}
-                    className="mt-1 font-mono"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
 
-          {/* Type-Specific Specifications */}
-          <div className="space-y-3 border-t border-stone-hairline pt-4">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
-              {listingType === "livestock"
-                ? "Animal Specifications"
-                : "Butcher & Cold-Chain Details"}
-            </p>
-
-            {listingType === "livestock" ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="spec-breed"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Breed
-                  </label>
-                  <Input
-                    id="spec-breed"
-                    value={breed}
-                    onChange={(e) => setBreed(e.target.value)}
-                    placeholder="e.g. Brahman Cross"
-                    className="mt-1"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="spec-age"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Age
-                  </label>
-                  <Input
-                    id="spec-age"
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    placeholder="e.g. 14 mos"
-                    className="mt-1"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="spec-weight"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Est. Weight (kg)
-                  </label>
-                  <Input
-                    id="spec-weight"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
-                    placeholder="e.g. 280"
-                    className="mt-1 font-mono"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="spec-vaccines"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Vaccination / Health
-                  </label>
-                  <Input
-                    id="spec-vaccines"
-                    value={vaccines}
-                    onChange={(e) => setVaccines(e.target.value)}
-                    placeholder="e.g. Hemosep & Dewormed"
-                    className="mt-1"
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label
-                    htmlFor="spec-cut"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Cut Type
-                  </label>
-                  <Input
-                    id="spec-cut"
-                    value={cutType}
-                    onChange={(e) => setCutType(e.target.value)}
-                    placeholder="e.g. Ribeye Steak"
-                    className="mt-1"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="spec-pack"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Packaging
-                  </label>
-                  <Input
-                    id="spec-pack"
-                    value={packaging}
-                    onChange={(e) => setPackaging(e.target.value)}
-                    placeholder="1 kg vacuum-sealed"
-                    className="mt-1"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="spec-cold"
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Cold Chain
-                  </label>
-                  <Input
-                    id="spec-cold"
-                    value={coldChain}
-                    onChange={(e) => setColdChain(e.target.value)}
-                    placeholder="Chilled 0–4°C"
-                    className="mt-1"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Photo Upload (Client-Side Compressed) */}
-          <div className="space-y-3 border-t border-stone-hairline pt-4">
-            <div className="flex items-center justify-between gap-2">
+            {/* 4. Website Visibility */}
+            <label className="flex items-center justify-between gap-3 rounded-lg border border-stone-hairline bg-sand/40 px-3.5 py-2.5 cursor-pointer">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
-                  Product Photos
-                </p>
-                <p className="text-xs text-ink-muted">
-                  Auto-compressed on your phone/browser before upload.
-                </p>
+                <span className="block text-xs font-semibold text-ink">
+                  Visible on Public Website
+                </span>
+                <span className="text-[11px] text-ink-muted">
+                  Uncheck to hide without deleting history.
+                </span>
               </div>
-
               <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={(e) => void handleFileSelect(e)}
-                className="hidden"
+                type="checkbox"
+                checked={isPublished}
+                onChange={(e) => setIsPublished(e.target.checked)}
+                className="h-4 w-4 accent-forest cursor-pointer"
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={uploadingPhoto}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <ImagePlus className="h-4 w-4" />
-                {uploadingPhoto ? "Compressing..." : "Add Photo"}
-              </Button>
-            </div>
+            </label>
 
-            {uploadNote && (
-              <p className="font-mono text-xs text-forest">{uploadNote}</p>
-            )}
-
-            {images.length > 0 && (
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
-                {images.map((src, idx) => (
-                  <div
-                    key={`${src.slice(0, 32)}-${idx}`}
-                    className="group relative aspect-[4/3] overflow-hidden rounded-md border border-stone-border bg-sand/40"
-                  >
-                    <img
-                      src={src}
-                      alt={`Upload ${idx + 1}`}
-                      className="h-full w-full object-cover"
-                    />
-                    {idx === 0 && (
-                      <span className="absolute bottom-1 left-1 rounded bg-ink/75 px-1.5 py-0.5 font-mono text-[9px] uppercase text-cream">
-                        Cover
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setImages((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      aria-label="Remove photo"
-                      className="absolute top-1 right-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-cream/95 text-ink shadow-xs hover:bg-cream cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+            {errorMsg && (
+              <p className="text-xs font-medium text-[#A8531B]" role="alert">
+                {errorMsg}
+              </p>
             )}
           </div>
 
-          {/* Website Visibility */}
-          <label className="flex items-center justify-between gap-3 rounded-lg border border-stone-hairline bg-sand/40 px-4 py-3 cursor-pointer">
-            <div>
-              <span className="block text-sm font-medium text-ink">
-                Visible on Public Website
-              </span>
-              <span className="text-xs text-ink-muted">
-                Uncheck to hide this item without deleting its history.
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              checked={isPublished}
-              onChange={(e) => setIsPublished(e.target.checked)}
-              className="h-4 w-4 accent-forest cursor-pointer"
-            />
-          </label>
-
-          {errorMsg && (
-            <p className="text-xs font-medium text-[#A8531B]" role="alert">
-              {errorMsg}
-            </p>
-          )}
-
-          {/* Submit Footer */}
-          <div className="flex flex-col-reverse gap-2.5 border-t border-stone-hairline pt-4 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" onClick={onClose}>
+          {/* Sticky Sidebar Save Footer */}
+          <div className="sticky bottom-0 z-20 flex items-center gap-2.5 border-t border-stone-hairline bg-card/95 px-5 py-3.5 backdrop-blur-xs sm:px-6">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="flex-1"
+            >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={saving || uploadingPhoto}
               variant={listingType === "meat" ? "terracotta" : "default"}
+              className="flex-1"
             >
               {saving
                 ? "Saving..."

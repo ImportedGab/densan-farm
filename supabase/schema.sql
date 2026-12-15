@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   description text NOT NULL DEFAULT '',
   price numeric(12, 2) CHECK (price IS NULL OR price >= 0),
   show_price boolean NOT NULL DEFAULT true,
-  unit text NOT NULL CHECK (unit IN ('head', 'batch', 'kg', 'pack')),
+  unit text NOT NULL CHECK (length(btrim(unit)) > 0),
   stock_qty numeric(10, 2) NOT NULL DEFAULT 1 CHECK (stock_qty >= 0),
   low_stock_threshold numeric(10, 2) NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
   status text NOT NULL DEFAULT 'available' CHECK (
