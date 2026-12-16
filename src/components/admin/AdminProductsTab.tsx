@@ -274,19 +274,26 @@ export function AdminProductsTab({
         <div className="space-y-3">
           {filtered.map((product) => {
             const isBusy = busyId === product.id;
+            const isHidden = !product.is_published;
             const showPrice = shouldShowPrice(product);
 
             return (
               <Card
                 key={product.id}
-                className={`p-4 transition-opacity ${
-                  !product.is_published ? "bg-sand/30 opacity-75" : ""
+                className={`p-4 transition-colors ${
+                  isHidden
+                    ? "border-dashed border-[#CFC9BE] bg-[#ECE9E2]/85"
+                    : ""
                 }`}
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   {/* Left: Thumb + Title + Meta */}
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <div className="h-16 w-20 shrink-0 overflow-hidden rounded-md border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
+                    <div
+                      className={`h-16 w-20 shrink-0 overflow-hidden rounded-md border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center transition-all ${
+                        isHidden ? "grayscale opacity-40" : ""
+                      }`}
+                    >
                       {product.images[0] ? (
                         <img
                           src={product.images[0]}
@@ -302,23 +309,44 @@ export function AdminProductsTab({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-xs text-ink-subtle">
+                        <span
+                          className={`font-mono text-xs ${
+                            isHidden ? "text-ink-subtle/75" : "text-ink-subtle"
+                          }`}
+                        >
                           {product.sku} · {product.category}
                         </span>
                         <StatusBadge
                           status={product.status}
                           listingType={product.listing_type}
+                          className={isHidden ? "grayscale opacity-45" : ""}
                         />
-                        {!product.is_published && (
-                          <Badge variant="outline">Hidden</Badge>
+                        {isHidden && (
+                          <Badge
+                            variant="sold"
+                            className="bg-[#DDD9D0] text-[#4E4B45] gap-1"
+                          >
+                            <EyeOff className="h-3 w-3" />
+                            Hidden
+                          </Badge>
                         )}
                       </div>
 
-                      <h3 className="mt-0.5 truncate font-serif text-lg font-medium text-ink">
+                      <h3
+                        className={`mt-0.5 truncate font-serif text-lg font-medium ${
+                          isHidden
+                            ? "text-ink-subtle line-through decoration-ink-subtle/45"
+                            : "text-ink"
+                        }`}
+                      >
                         {product.name}
                       </h3>
 
-                      <div className="mt-0.5 text-xs">
+                      <div
+                        className={`mt-0.5 text-xs ${
+                          isHidden ? "opacity-50 grayscale" : ""
+                        }`}
+                      >
                         {showPrice && product.price !== null ? (
                           <span className="font-mono font-semibold text-ink">
                             {formatPricePHP(product.price)}{" "}
@@ -337,65 +365,73 @@ export function AdminProductsTab({
 
                   {/* Right: Mobile-Friendly Inline Controls */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-hairline pt-3 sm:justify-end sm:border-t-0 sm:pt-0">
-                    {product.listing_type === "livestock" ? (
-                      <div
-                        className="inline-flex rounded-md border border-stone-border bg-cream p-0.5"
-                        role="group"
-                        aria-label={`Status for ${product.name}`}
-                      >
-                        {(["available", "reserved", "sold"] as const).map(
-                          (st) => {
-                            const active = product.status === st;
-                            return (
-                              <button
-                                key={st}
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  void handleLivestockStatus(product, st)
-                                }
-                                className={`rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors cursor-pointer ${
-                                  active
-                                    ? "bg-forest text-cream"
-                                    : "text-ink-muted hover:text-ink"
-                                }`}
-                              >
-                                {st}
-                              </button>
-                            );
-                          }
-                        )}
-                      </div>
-                    ) : (
-                      <div className="inline-flex items-center gap-1.5 rounded-md border border-stone-border bg-cream p-1">
-                        <button
-                          type="button"
-                          disabled={isBusy || product.stock_qty <= 0}
-                          onClick={() => void handleMeatStep(product, -1)}
-                          aria-label={`Decrease stock for ${product.name}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded bg-card border border-stone-border text-ink hover:bg-sand disabled:opacity-40 cursor-pointer"
+                    <div
+                      className={
+                        isHidden
+                          ? "opacity-40 grayscale pointer-events-none select-none"
+                          : ""
+                      }
+                    >
+                      {product.listing_type === "livestock" ? (
+                        <div
+                          className="inline-flex rounded-md border border-stone-border bg-cream p-0.5"
+                          role="group"
+                          aria-label={`Status for ${product.name}`}
                         >
-                          <Minus className="h-4 w-4" />
-                        </button>
-                        <span className="min-w-[4.5rem] text-center font-mono text-xs font-semibold text-ink">
-                          {product.stock_qty} {product.unit}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleMeatStep(product, 1)}
-                          aria-label={`Increase stock for ${product.name}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded bg-card border border-stone-border text-ink hover:bg-sand disabled:opacity-40 cursor-pointer"
-                        >
-                          <Plus className="h-4 w-4" />
-                        </button>
-                      </div>
-                    )}
+                          {(["available", "reserved", "sold"] as const).map(
+                            (st) => {
+                              const active = product.status === st;
+                              return (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  disabled={isBusy || isHidden}
+                                  onClick={() =>
+                                    void handleLivestockStatus(product, st)
+                                  }
+                                  className={`rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors cursor-pointer ${
+                                    active
+                                      ? "bg-forest text-cream"
+                                      : "text-ink-muted hover:text-ink"
+                                  }`}
+                                >
+                                  {st}
+                                </button>
+                              );
+                            }
+                          )}
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5 rounded-md border border-stone-border bg-cream p-1">
+                          <button
+                            type="button"
+                            disabled={isBusy || isHidden || product.stock_qty <= 0}
+                            onClick={() => void handleMeatStep(product, -1)}
+                            aria-label={`Decrease stock for ${product.name}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded bg-card border border-stone-border text-ink hover:bg-sand disabled:opacity-40 cursor-pointer"
+                          >
+                            <Minus className="h-4 w-4" />
+                          </button>
+                          <span className="min-w-[4.5rem] text-center font-mono text-xs font-semibold text-ink">
+                            {product.stock_qty} {product.unit}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isBusy || isHidden}
+                            onClick={() => void handleMeatStep(product, 1)}
+                            aria-label={`Increase stock for ${product.name}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded bg-card border border-stone-border text-ink hover:bg-sand disabled:opacity-40 cursor-pointer"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
 
                     <div className="flex items-center gap-1.5">
                       <Button
                         type="button"
-                        variant="outline"
+                        variant={isHidden ? "default" : "outline"}
                         size="sm"
                         disabled={isBusy}
                         onClick={() => void handleTogglePublish(product)}

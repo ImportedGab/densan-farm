@@ -116,51 +116,112 @@ export function ProductFormModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Accidental-close & unsaved-changes guard
+  const initialSnapshotRef = useRef<string>("");
+  const shakeTimerRef = useRef<number | null>(null);
+  const [outsideClicks, setOutsideClicks] = useState(0);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [isShaking, setIsShaking] = useState(false);
+
+  function triggerShake() {
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+    }
+    setIsShaking(false);
+    window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      shakeTimerRef.current = window.setTimeout(() => {
+        setIsShaking(false);
+      }, 290);
+    });
+  }
+
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!open) return;
 
     if (existingProduct) {
+      const nextShowPrice =
+        existingProduct.show_price && existingProduct.price !== null;
+      const nextPriceStr =
+        existingProduct.price !== null ? String(existingProduct.price) : "";
+      const nextLivestockStatus =
+        existingProduct.status === "reserved" || existingProduct.status === "sold"
+          ? existingProduct.status
+          : "available";
+      const nextBreed = String(existingProduct.details.breed ?? "");
+      const nextAge = String(existingProduct.details.age ?? "");
+      const nextWeightKg = existingProduct.details.weight_kg
+        ? String(existingProduct.details.weight_kg)
+        : "";
+      const nextVaccines = String(existingProduct.details.vaccines ?? "");
+      const nextCutType = String(existingProduct.details.cut_type ?? "");
+      const nextPackaging = String(
+        existingProduct.details.packaging ?? "1 kg vacuum-sealed"
+      );
+      const nextColdChain = String(
+        existingProduct.details.cold_chain ?? "Chilled 0–4°C"
+      );
+      const nextImages = existingProduct.images ?? [];
+
       setListingType(existingProduct.listing_type);
       setCategory(existingProduct.category);
       setSku(existingProduct.sku);
       setName(existingProduct.name);
       setDescription(existingProduct.description);
-      setShowPrice(existingProduct.show_price && existingProduct.price !== null);
-      setPriceStr(
-        existingProduct.price !== null ? String(existingProduct.price) : ""
-      );
+      setShowPrice(nextShowPrice);
+      setPriceStr(nextPriceStr);
       setUnit(existingProduct.unit);
       setStockQty(String(existingProduct.stock_qty));
       setLowStockThreshold(String(existingProduct.low_stock_threshold));
-      setLivestockStatus(
-        existingProduct.status === "reserved" || existingProduct.status === "sold"
-          ? existingProduct.status
-          : "available"
-      );
+      setLivestockStatus(nextLivestockStatus);
       setIsPublished(existingProduct.is_published);
-
-      setBreed(String(existingProduct.details.breed ?? ""));
-      setAge(String(existingProduct.details.age ?? ""));
-      setWeightKg(
-        existingProduct.details.weight_kg
-          ? String(existingProduct.details.weight_kg)
-          : ""
-      );
-      setVaccines(String(existingProduct.details.vaccines ?? ""));
-
-      setCutType(String(existingProduct.details.cut_type ?? ""));
-      setPackaging(
-        String(existingProduct.details.packaging ?? "1 kg vacuum-sealed")
-      );
-      setColdChain(String(existingProduct.details.cold_chain ?? "Chilled 0–4°C"));
-      setImages(existingProduct.images ?? []);
+      setBreed(nextBreed);
+      setAge(nextAge);
+      setWeightKg(nextWeightKg);
+      setVaccines(nextVaccines);
+      setCutType(nextCutType);
+      setPackaging(nextPackaging);
+      setColdChain(nextColdChain);
+      setImages(nextImages);
       setActiveImg(0);
+
+      initialSnapshotRef.current = JSON.stringify({
+        listingType: existingProduct.listing_type,
+        category: existingProduct.category,
+        sku: existingProduct.sku,
+        name: existingProduct.name,
+        description: existingProduct.description,
+        showPrice: nextShowPrice,
+        priceStr: nextPriceStr,
+        unit: existingProduct.unit,
+        stockQty: String(existingProduct.stock_qty),
+        lowStockThreshold: String(existingProduct.low_stock_threshold),
+        livestockStatus: nextLivestockStatus,
+        isPublished: existingProduct.is_published,
+        breed: nextBreed,
+        age: nextAge,
+        weightKg: nextWeightKg,
+        vaccines: nextVaccines,
+        cutType: nextCutType,
+        packaging: nextPackaging,
+        coldChain: nextColdChain,
+        images: nextImages,
+      });
     } else {
       const initialType: ListingType = "livestock";
       const initialCat = "Cattle";
+      const initialSku = suggestNextSku(initialType, initialCat, allProducts);
       setListingType(initialType);
       setCategory(initialCat);
-      setSku(suggestNextSku(initialType, initialCat, allProducts));
+      setSku(initialSku);
       setName("");
       setDescription("");
       setShowPrice(true);
@@ -179,20 +240,124 @@ export function ProductFormModal({
       setColdChain("Chilled 0–4°C");
       setImages([]);
       setActiveImg(0);
+
+      initialSnapshotRef.current = JSON.stringify({
+        listingType: initialType,
+        category: initialCat,
+        sku: initialSku,
+        name: "",
+        description: "",
+        showPrice: true,
+        priceStr: "",
+        unit: "head",
+        stockQty: "1",
+        lowStockThreshold: "1",
+        livestockStatus: "available",
+        isPublished: true,
+        breed: "",
+        age: "",
+        weightKg: "",
+        vaccines: "",
+        cutType: "",
+        packaging: "1 kg vacuum-sealed",
+        coldChain: "Chilled 0–4°C",
+        images: [],
+      });
     }
 
+    setOutsideClicks(0);
+    setConfirmDiscardOpen(false);
+    setIsShaking(false);
     setUploadNote(null);
     setErrorMsg(null);
   }, [open, existingProduct, allProducts]);
 
+  const isDirty = useMemo(() => {
+    if (!open || !initialSnapshotRef.current) return false;
+    const currentSnapshot = JSON.stringify({
+      listingType,
+      category,
+      sku,
+      name,
+      description,
+      showPrice,
+      priceStr,
+      unit,
+      stockQty,
+      lowStockThreshold,
+      livestockStatus,
+      isPublished,
+      breed,
+      age,
+      weightKg,
+      vaccines,
+      cutType,
+      packaging,
+      coldChain,
+      images,
+    });
+    return currentSnapshot !== initialSnapshotRef.current;
+  }, [
+    open,
+    listingType,
+    category,
+    sku,
+    name,
+    description,
+    showPrice,
+    priceStr,
+    unit,
+    stockQty,
+    lowStockThreshold,
+    livestockStatus,
+    isPublished,
+    breed,
+    age,
+    weightKg,
+    vaccines,
+    cutType,
+    packaging,
+    coldChain,
+    images,
+  ]);
+
+  function handleRequestClose() {
+    setOutsideClicks(0);
+    setConfirmDiscardOpen(true);
+  }
+
+  function handleBackdropClick() {
+    if (confirmDiscardOpen) return;
+    const next = outsideClicks + 1;
+    if (next >= 3) {
+      onClose();
+      return;
+    }
+    setConfirmDiscardOpen(false);
+    setOutsideClicks(next);
+    triggerShake();
+  }
+
+  function handleBackToEditing() {
+    setOutsideClicks(0);
+    setConfirmDiscardOpen(false);
+  }
+
   useEffect(() => {
     if (!open) return;
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        if (confirmDiscardOpen) {
+          setConfirmDiscardOpen(false);
+        } else {
+          setOutsideClicks(0);
+          setConfirmDiscardOpen(true);
+        }
+      }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  }, [open, confirmDiscardOpen]);
 
   const categoryOptions = useMemo(() => {
     const defaults: readonly string[] =
@@ -391,18 +556,56 @@ export function ProductFormModal({
   const hasImages = images.length > 0;
   const currentImage = hasImages ? images[activeImg] ?? images[0] : null;
 
+  const showOutsideBanner = outsideClicks > 0 && !confirmDiscardOpen;
+  const clicksRemaining = Math.max(0, 3 - outsideClicks);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 backdrop-blur-[2px] lg:items-center lg:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="product-form-title"
-      onClick={onClose}
+      onClick={handleBackdropClick}
     >
       <div
-        className="flex h-[95vh] w-full max-w-6xl flex-col overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[88vh] lg:max-h-[820px] lg:flex-row lg:overflow-hidden lg:rounded-xl"
+        className={`relative flex h-[95vh] w-full max-w-6xl flex-col overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[88vh] lg:max-h-[820px] lg:flex-row lg:overflow-hidden lg:rounded-xl ${
+          isShaking ? "animate-modal-shake" : ""
+        }`}
         onClick={(e) => e.stopPropagation()}
+        onMouseDown={() => {
+          if (outsideClicks > 0) setOutsideClicks(0);
+        }}
       >
+        {/* 3-Click Outside Shake Banner */}
+        {showOutsideBanner && (
+          <div
+            role="status"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute top-3 left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#EDCCA9] bg-[#FDF0E6] px-3.5 py-2.5 text-xs text-[#6F3310] shadow-lg"
+          >
+            <span className="font-medium">
+              {`${isDirty ? "Unsaved changes — c" : "C"}lick outside ${clicksRemaining} more ${
+                clicksRemaining === 1 ? "time" : "times"
+              } to close`}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleBackToEditing}
+                className="rounded-md bg-forest px-2.5 py-1 text-xs font-medium text-cream transition-colors hover:bg-forest/90 cursor-pointer"
+              >
+                Continue Editing
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-md border border-[#D8B08A] bg-card px-2.5 py-1 text-xs font-medium text-[#8C3F14] transition-colors hover:bg-cream cursor-pointer"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
         {/* Hidden File Picker */}
         <input
           ref={fileInputRef}
@@ -437,21 +640,16 @@ export function ProductFormModal({
             />
           )}
 
-          {/* Top Bar Inside Photo Stage (Close + Brand Badge + Add Photo Controls) */}
+          {/* Top Bar Inside Photo Stage (Close + Add Photo Controls) */}
           <div className="relative z-20 flex items-center justify-between gap-2 p-3.5 sm:p-4">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close form"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ink/70 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-forest font-serif text-base font-semibold text-cream shadow-sm">
-                D
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={handleRequestClose}
+              aria-label="Close form"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ink/70 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
 
             <div className="flex items-center gap-2">
               {images.length > 1 && (
@@ -1061,7 +1259,7 @@ export function ProductFormModal({
             <Button
               type="button"
               variant="outline"
-              onClick={onClose}
+              onClick={handleRequestClose}
               className="flex-1"
             >
               Cancel
@@ -1081,6 +1279,52 @@ export function ProductFormModal({
           </div>
         </form>
       </div>
+
+      {/* Centered Blurred Confirmation Popup */}
+      {confirmDiscardOpen && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="discard-confirm-title"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleBackToEditing();
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-stone-border bg-card p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3
+                id="discard-confirm-title"
+                className="font-serif text-xl font-medium text-ink"
+              >
+                {isDirty ? "Discard unsaved changes?" : "Close product editor?"}
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                {isDirty
+                  ? "You have unsaved product information or photos. Would you like to continue editing or discard them?"
+                  : "Would you like to continue editing this listing or close the editor?"}
+              </p>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onClose}
+                className="border-[#D8B08A] text-[#A8531B] hover:bg-[#FDF0E6] hover:text-[#8C3F14]"
+              >
+                Discard
+              </Button>
+              <Button type="button" onClick={handleBackToEditing}>
+                Continue Editing
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

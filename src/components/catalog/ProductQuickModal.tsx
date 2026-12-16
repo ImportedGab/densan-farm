@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -64,18 +64,84 @@ export function ProductQuickModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<Inquiry | null>(null);
 
+  // Accidental-close guard (active only when buyer has typed order info)
+  const shakeTimerRef = useRef<number | null>(null);
+  const [outsideClicks, setOutsideClicks] = useState(0);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [isShaking, setIsShaking] = useState(false);
+
+  const isOrderDirty =
+    !submitted &&
+    Boolean(
+      buyerName.trim() ||
+        contactInfo.trim() ||
+        deliveryAddress.trim() ||
+        message.trim()
+    );
+
+  function triggerShake() {
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+    }
+    setIsShaking(false);
+    window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      shakeTimerRef.current = window.setTimeout(() => {
+        setIsShaking(false);
+      }, 290);
+    });
+  }
+
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!product) return;
     setActiveImg(0);
     setDescExpanded(false);
     setCopied(false);
+    setBuyerName("");
+    setContactInfo("");
     setQty("1");
     setFulfillment("pickup");
     setDeliveryAddress("");
     setMessage("");
     setErrorMsg(null);
     setSubmitted(null);
+    setOutsideClicks(0);
+    setConfirmDiscardOpen(false);
+    setIsShaking(false);
   }, [product]);
+
+  function handleRequestClose() {
+    if (!isOrderDirty) {
+      onClose();
+      return;
+    }
+    setOutsideClicks(0);
+    setConfirmDiscardOpen(true);
+    triggerShake();
+  }
+
+  function handleBackdropClick() {
+    if (!isOrderDirty) {
+      onClose();
+      return;
+    }
+    const next = outsideClicks + 1;
+    if (next >= 3) {
+      onClose();
+      return;
+    }
+    setConfirmDiscardOpen(false);
+    setOutsideClicks(next);
+    triggerShake();
+  }
 
   useEffect(() => {
     if (!product) return;
@@ -83,7 +149,14 @@ export function ProductQuickModal({
 
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        onClose();
+        if (confirmDiscardOpen) {
+          setConfirmDiscardOpen(false);
+        } else if (!isOrderDirty) {
+          onClose();
+        } else {
+          setOutsideClicks(0);
+          setConfirmDiscardOpen(true);
+        }
       } else if (e.key === "ArrowLeft" && imgCount > 1) {
         setActiveImg((prev) => (prev - 1 + imgCount) % imgCount);
       } else if (e.key === "ArrowRight" && imgCount > 1) {
@@ -93,7 +166,7 @@ export function ProductQuickModal({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [product, onClose]);
+  }, [product, isOrderDirty, confirmDiscardOpen, onClose]);
 
   if (!product) return null;
 
@@ -213,18 +286,59 @@ export function ProductQuickModal({
     }
   }
 
+  const showOutsideBanner = outsideClicks > 0 && !confirmDiscardOpen;
+  const clicksRemaining = Math.max(0, 3 - outsideClicks);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 backdrop-blur-[2px] lg:items-center lg:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="marketplace-modal-title"
-      onClick={onClose}
+      onClick={handleBackdropClick}
     >
       <div
-        className="flex h-[95vh] w-full max-w-6xl flex-col overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[88vh] lg:max-h-[820px] lg:flex-row lg:overflow-hidden lg:rounded-xl"
+        className={`relative flex h-[95vh] w-full max-w-6xl flex-col overflow-y-auto rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[88vh] lg:max-h-[820px] lg:flex-row lg:overflow-hidden lg:rounded-xl ${
+          isShaking ? "animate-modal-shake" : ""
+        }`}
         onClick={(e) => e.stopPropagation()}
+        onMouseDown={() => {
+          if (outsideClicks > 0) setOutsideClicks(0);
+        }}
       >
+        {/* 3-Click Outside Shake Banner */}
+        {showOutsideBanner && (
+          <div
+            role="status"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute top-3 left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#EDCCA9] bg-[#FDF0E6] px-3.5 py-2.5 text-xs text-[#6F3310] shadow-lg"
+          >
+            <span className="font-medium">
+              {`Unsaved order details — click outside ${clicksRemaining} more ${
+                clicksRemaining === 1 ? "time" : "times"
+              } to close`}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setOutsideClicks(0);
+                  setConfirmDiscardOpen(false);
+                }}
+                className="rounded-md bg-forest px-2.5 py-1 text-xs font-medium text-cream transition-colors hover:bg-forest/90 cursor-pointer"
+              >
+                Continue Editing
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-md border border-[#D8B08A] bg-card px-2.5 py-1 text-xs font-medium text-[#8C3F14] transition-colors hover:bg-cream cursor-pointer"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
         {/* =================================================================
             LEFT PANE: Marketplace Photo Gallery Stage
            ================================================================= */}
@@ -239,21 +353,16 @@ export function ProductQuickModal({
             />
           )}
 
-          {/* Top Bar Inside Photo Stage (Close Button + Brand Badge + Counter) */}
+          {/* Top Bar Inside Photo Stage (Close Button + Counter) */}
           <div className="relative z-20 flex items-center justify-between p-3.5 sm:p-4">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close listing"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ink/70 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-forest font-serif text-base font-semibold text-cream shadow-sm">
-                D
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={handleRequestClose}
+              aria-label="Close listing"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-ink/70 text-cream backdrop-blur-sm transition-colors hover:bg-ink cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
 
             {images.length > 1 && (
               <span className="rounded-full bg-ink/65 px-2.5 py-1 font-mono text-xs text-cream backdrop-blur-sm">
@@ -737,6 +846,53 @@ export function ProductQuickModal({
           </div>
         </div>
       </div>
+
+      {/* Centered Blurred Confirmation Popup */}
+      {confirmDiscardOpen && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="quick-discard-title"
+          onClick={(e) => {
+            e.stopPropagation();
+            setConfirmDiscardOpen(false);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-stone-border bg-card p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3
+                id="quick-discard-title"
+                className="font-serif text-xl font-medium text-ink"
+              >
+                Discard order details?
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                You haven&apos;t sent your reservation yet. Would you like to continue editing or discard what you typed?
+              </p>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onClose}
+                className="border-[#D8B08A] text-[#A8531B] hover:bg-[#FDF0E6] hover:text-[#8C3F14]"
+              >
+                Discard
+              </Button>
+              <Button
+                type="button"
+                onClick={() => setConfirmDiscardOpen(false)}
+              >
+                Continue Editing
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
