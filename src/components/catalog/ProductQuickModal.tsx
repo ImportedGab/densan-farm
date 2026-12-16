@@ -14,7 +14,9 @@ import { StatusBadge } from "@/components/catalog/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { submitInquiry } from "@/services/inquiryService";
+import { formatContactInput, validateContactInput } from "@/lib/utils";
 import {
+  calculateEstimatedTotal,
   formatPricePHP,
   shouldShowPrice,
   type FarmSettings,
@@ -215,6 +217,10 @@ export function ProductQuickModal({
             label: "Health / Vaccines",
             value: String(product.details.vaccines || "Recorded at farm"),
           },
+          {
+            label: "Available Stock",
+            value: `${product.stock_qty} ${product.unit}`,
+          },
         ]
       : [
           { label: "SKU / Cut ID", value: product.sku },
@@ -257,19 +263,36 @@ export function ProductQuickModal({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!product) return;
+
+    const contactError = validateContactInput(contactInfo);
+    if (contactError) {
+      setErrorMsg(contactError);
+      return;
+    }
+
+    const parsedQty = Number(qty);
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setErrorMsg("Please enter a valid quantity.");
+      return;
+    }
+    if (product.stock_qty > 0 && parsedQty > product.stock_qty) {
+      setErrorMsg(
+        `Only ${product.stock_qty} ${product.unit} available in stock.`
+      );
+      return;
+    }
+
     setErrorMsg(null);
     setSubmitting(true);
 
     try {
-      const parsedQty = Number(qty);
       const created = await submitInquiry({
         product_id: product.id,
         product_snapshot: `${product.sku} · ${product.name}`,
         inquiry_type: product.listing_type,
         buyer_name: buyerName,
         contact_info: contactInfo,
-        requested_qty:
-          Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
+        requested_qty: parsedQty,
         fulfillment_method: fulfillment,
         delivery_address: fulfillment === "delivery" ? deliveryAddress : null,
         message: message.trim() || "Available pa po?",
@@ -722,36 +745,57 @@ export function ProductQuickModal({
                     </label>
                     <Input
                       id="qm-contact-info"
+                      type="tel"
                       required
                       disabled={isUnavailable}
                       value={contactInfo}
-                      onChange={(e) => setContactInfo(e.target.value)}
-                      placeholder="0917 000 0000"
-                      className="mt-1 h-10"
+                      onChange={(e) => setContactInfo(formatContactInput(e.target.value))}
+                      placeholder="0992 123 4567"
+                      className="mt-1 h-10 font-mono"
                     />
                   </div>
 
                   <div className="grid grid-cols-12 gap-2.5">
-                    <div className="col-span-4">
+                    <div className="col-span-5">
                       <label
                         htmlFor="qm-qty"
-                        className="block text-xs font-medium text-ink-muted"
+                        className="flex items-baseline justify-between gap-1 text-xs font-medium text-ink-muted"
                       >
-                        Qty ({product.unit})
+                        <span>Qty ({product.unit})</span>
+                        <span className="font-mono text-[10px] text-ink-subtle">
+                          Max {Math.max(0, product.stock_qty)}
+                        </span>
                       </label>
                       <Input
                         id="qm-qty"
                         type="number"
-                        min="1"
-                        step="any"
-                        disabled={isUnavailable}
+                        min={product.unit === "kg" ? "0.5" : "1"}
+                        max={Math.max(1, product.stock_qty)}
+                        step={product.unit === "kg" ? "any" : "1"}
+                        disabled={isUnavailable || product.stock_qty <= 0}
                         value={qty}
-                        onChange={(e) => setQty(e.target.value)}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === "") {
+                            setQty("");
+                            return;
+                          }
+                          const num = Number(raw);
+                          if (
+                            Number.isFinite(num) &&
+                            product.stock_qty > 0 &&
+                            num > product.stock_qty
+                          ) {
+                            setQty(String(product.stock_qty));
+                            return;
+                          }
+                          setQty(raw);
+                        }}
                         className="mt-1 h-10 font-mono"
                       />
                     </div>
 
-                    <div className="col-span-8">
+                    <div className="col-span-7">
                       <span className="block text-xs font-medium text-ink-muted">
                         Fulfillment
                       </span>
@@ -820,6 +864,27 @@ export function ProductQuickModal({
                       className="mt-1 h-10"
                     />
                   </div>
+
+                  {(() => {
+                    const parsedQty = Number(qty);
+                    const liveEst = calculateEstimatedTotal(product, parsedQty);
+                    if (liveEst === null || product.price === null) return null;
+                    return (
+                      <div className="rounded-md border border-[#C5DBC7] bg-[#E6F0E7]/65 px-3 py-2">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-forest">
+                            Est. Total
+                          </span>
+                          <span className="font-mono text-sm font-semibold text-forest">
+                            {formatPricePHP(liveEst)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                          {formatPricePHP(product.price)} × {parsedQty} {product.unit} · Final total confirmed by farm
+                        </p>
+                      </div>
+                    );
+                  })()}
 
                   {errorMsg && (
                     <p

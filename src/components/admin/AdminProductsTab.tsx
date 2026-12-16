@@ -24,6 +24,7 @@ import {
   updateLivestockStatus,
 } from "@/services/productService";
 import {
+  calculateEstimatedTotal,
   formatPricePHP,
   shouldShowPrice,
   type ListingType,
@@ -87,6 +88,31 @@ export function AdminProductsTab({
     const map = new Map<string, Product>();
     products.forEach((p) => map.set(p.id, p));
     return map;
+  }, [products]);
+
+  const inventorySummary = useMemo(() => {
+    let total = 0;
+    let livestock = 0;
+    let meat = 0;
+    let unpricedActive = 0;
+
+    for (const p of products) {
+      if (p.status === "sold" || p.status === "sold_out" || p.stock_qty <= 0) {
+        continue;
+      }
+      const val = calculateEstimatedTotal(p, p.stock_qty, {
+        ignoreVisibility: true,
+      });
+      if (val !== null) {
+        total += val;
+        if (p.listing_type === "livestock") livestock += val;
+        else meat += val;
+      } else {
+        unpricedActive += 1;
+      }
+    }
+
+    return { total, livestock, meat, unpricedActive };
   }, [products]);
 
   async function handleToggleLogs() {
@@ -153,6 +179,45 @@ export function AdminProductsTab({
 
   return (
     <div className="space-y-4">
+      {/* Active Inventory Valuation Summary */}
+      {!loading && products.length > 0 && (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="rounded-lg border border-stone-hairline bg-sand/45 px-4 py-3">
+            <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+              Active Inventory Est.
+            </span>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-lg font-semibold text-forest">
+                {formatPricePHP(inventorySummary.total)}
+              </span>
+              {inventorySummary.unpricedActive > 0 && (
+                <span className="font-mono text-[10px] text-terracotta">
+                  +{inventorySummary.unpricedActive} unpriced
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-stone-hairline bg-card px-4 py-3">
+            <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+              Livestock Est. Value
+            </span>
+            <span className="mt-1 block font-mono text-lg font-semibold text-ink">
+              {formatPricePHP(inventorySummary.livestock)}
+            </span>
+          </div>
+
+          <div className="rounded-lg border border-stone-hairline bg-card px-4 py-3">
+            <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+              Farm Meats Est. Value
+            </span>
+            <span className="mt-1 block font-mono text-lg font-semibold text-ink">
+              {formatPricePHP(inventorySummary.meat)}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Top Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-1.5">
@@ -411,22 +476,40 @@ export function AdminProductsTab({
                         {product.name}
                       </h3>
                       <div
-                        className={`mt-1 text-xs ${
+                        className={`mt-1 space-y-0.5 text-xs ${
                           isHidden ? "opacity-50 grayscale" : ""
                         }`}
                       >
-                        {showPrice && product.price !== null ? (
-                          <span className="font-mono font-semibold text-ink">
-                            {formatPricePHP(product.price)}{" "}
-                            <span className="font-normal text-ink-subtle">
-                              / {product.unit}
+                        <div>
+                          {showPrice && product.price !== null ? (
+                            <span className="font-mono font-semibold text-ink">
+                              {formatPricePHP(product.price)}{" "}
+                              <span className="font-normal text-ink-subtle">
+                                / {product.unit}
+                              </span>
                             </span>
+                          ) : (
+                            <span className="font-serif italic text-terracotta">
+                              Ask for Price
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-baseline gap-x-2 font-mono text-[11px] text-ink-muted">
+                          <span>
+                            Stock:{" "}
+                            <strong className="font-semibold text-ink">
+                              {product.stock_qty} {product.unit}
+                            </strong>
                           </span>
-                        ) : (
-                          <span className="font-serif italic text-terracotta">
-                            Ask for Price
-                          </span>
-                        )}
+                          {product.price !== null &&
+                            product.stock_qty > 1 &&
+                            product.status !== "sold" &&
+                            product.status !== "sold_out" && (
+                              <span className="text-ink-subtle">
+                                · Est. {formatPricePHP(product.price * product.stock_qty)}
+                              </span>
+                            )}
+                        </div>
                       </div>
                     </div>
 
@@ -621,7 +704,7 @@ export function AdminProductsTab({
                       </h3>
 
                       <div
-                        className={`mt-0.5 text-xs ${
+                        className={`mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs ${
                           isHidden ? "opacity-50 grayscale" : ""
                         }`}
                       >
@@ -637,6 +720,20 @@ export function AdminProductsTab({
                             Ask for Price
                           </span>
                         )}
+                        <span className="font-mono text-[11px] text-ink-muted">
+                          · Stock:{" "}
+                          <strong className="font-semibold text-ink">
+                            {product.stock_qty} {product.unit}
+                          </strong>
+                        </span>
+                        {product.price !== null &&
+                          product.stock_qty > 1 &&
+                          product.status !== "sold" &&
+                          product.status !== "sold_out" && (
+                            <span className="font-mono text-[11px] text-ink-subtle">
+                              · Est. {formatPricePHP(product.price * product.stock_qty)}
+                            </span>
+                          )}
                       </div>
                     </div>
                   </div>

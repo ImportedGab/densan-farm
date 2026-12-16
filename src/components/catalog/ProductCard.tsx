@@ -32,7 +32,6 @@ function getConciseSpecLine(product: Product): string {
     if (product.details.cold_chain) {
       parts.push(String(product.details.cold_chain));
     }
-    parts.push(`${product.stock_qty} ${product.unit} left`);
   }
 
   return parts.join(" · ");
@@ -124,6 +123,18 @@ export function ProductCard({
               {specLine}
             </p>
           )}
+          <p className="mt-1 font-mono text-[10px] sm:text-[11px] text-ink-subtle">
+            {isUnavailable || product.stock_qty <= 0 ? (
+              <span>Out of stock</span>
+            ) : (
+              <span>
+                Stock:{" "}
+                <strong className="font-medium text-ink">
+                  {product.stock_qty} {product.unit}
+                </strong>
+              </span>
+            )}
+          </p>
         </div>
 
         <div className="flex flex-col gap-2 border-t border-stone-hairline pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:pt-3">

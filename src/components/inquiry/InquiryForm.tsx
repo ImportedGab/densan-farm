@@ -4,11 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { submitInquiry } from "@/services/inquiryService";
-import type {
-  FulfillmentMethod,
-  Inquiry,
-  InquiryType,
-  Product,
+import { formatContactInput, validateContactInput } from "@/lib/utils";
+import {
+  calculateEstimatedTotal,
+  formatPricePHP,
+  type FulfillmentMethod,
+  type Inquiry,
+  type InquiryType,
+  type Product,
 } from "@/types/database";
 
 interface InquiryFormProps {
@@ -49,18 +52,40 @@ export function InquiryForm({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
+    const contactError = validateContactInput(contactInfo);
+    if (contactError) {
+      setErrorMsg(contactError);
+      return;
+    }
+
+    const parsedQty = Number(qty);
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setErrorMsg("Please enter a valid quantity.");
+      return;
+    }
+    if (
+      selectedProduct &&
+      selectedProduct.stock_qty > 0 &&
+      parsedQty > selectedProduct.stock_qty
+    ) {
+      setErrorMsg(
+        `Only ${selectedProduct.stock_qty} ${selectedProduct.unit} available in stock.`
+      );
+      return;
+    }
+
     setErrorMsg(null);
     setSubmitting(true);
 
     try {
-      const parsedQty = Number(qty);
       const created = await submitInquiry({
         product_id: selectedProduct?.id ?? null,
         product_snapshot: itemRef.trim(),
         inquiry_type: inquiryType,
         buyer_name: buyerName,
         contact_info: contactInfo,
-        requested_qty: Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1,
+        requested_qty: parsedQty,
         fulfillment_method: fulfillment,
         delivery_address: fulfillment === "delivery" ? deliveryAddress : null,
         message,
@@ -192,11 +217,12 @@ export function InquiryForm({
             </label>
             <Input
               id="buyer-contact"
+              type="tel"
               required
               value={contactInfo}
-              onChange={(e) => setContactInfo(e.target.value)}
-              placeholder="0917 000 0000"
-              className="mt-1.5"
+              onChange={(e) => setContactInfo(formatContactInput(e.target.value))}
+              placeholder="0992 123 4567"
+              className="mt-1.5 font-mono"
             />
           </div>
         </div>
@@ -219,19 +245,51 @@ export function InquiryForm({
             />
           </div>
           <div>
-            <label htmlFor="item-qty" className="block text-xs font-medium text-ink-muted">
-              {inquiryType === "livestock"
-                ? "Quantity (Head)"
-                : `Quantity (${selectedProduct?.unit ?? "kg / packs"})`}
+            <label
+              htmlFor="item-qty"
+              className="flex items-baseline justify-between gap-1 text-xs font-medium text-ink-muted"
+            >
+              <span>
+                {inquiryType === "livestock"
+                  ? "Quantity (Head)"
+                  : `Quantity (${selectedProduct?.unit ?? "kg / packs"})`}
+              </span>
+              {selectedProduct && (
+                <span className="font-mono text-[10px] text-ink-subtle">
+                  Max {Math.max(0, selectedProduct.stock_qty)} {selectedProduct.unit}
+                </span>
+              )}
             </label>
             <Input
               id="item-qty"
               type="number"
-              min="1"
-              step="any"
+              min={selectedProduct?.unit === "kg" ? "0.5" : "1"}
+              max={
+                selectedProduct
+                  ? Math.max(1, selectedProduct.stock_qty)
+                  : undefined
+              }
+              step={selectedProduct?.unit === "kg" ? "any" : "1"}
               value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              className="mt-1.5"
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === "") {
+                  setQty("");
+                  return;
+                }
+                const num = Number(raw);
+                if (
+                  selectedProduct &&
+                  selectedProduct.stock_qty > 0 &&
+                  Number.isFinite(num) &&
+                  num > selectedProduct.stock_qty
+                ) {
+                  setQty(String(selectedProduct.stock_qty));
+                  return;
+                }
+                setQty(raw);
+              }}
+              className="mt-1.5 font-mono"
             />
           </div>
         </div>
@@ -298,6 +356,33 @@ export function InquiryForm({
             className="mt-1.5 w-full rounded-md border border-stone-border bg-card px-3 py-2 text-base md:text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
           />
         </div>
+
+        {(() => {
+          const parsedQty = Number(qty);
+          const liveEst = calculateEstimatedTotal(
+            selectedProduct ?? undefined,
+            parsedQty
+          );
+          if (liveEst === null || !selectedProduct || selectedProduct.price === null) {
+            return null;
+          }
+          return (
+            <div className="rounded-md border border-[#C5DBC7] bg-[#E6F0E7]/65 px-3.5 py-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-forest">
+                  Estimated Total
+                </span>
+                <span className="font-mono text-base font-semibold text-forest">
+                  {formatPricePHP(liveEst)}
+                </span>
+              </div>
+              <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                {formatPricePHP(selectedProduct.price)} × {parsedQty}{" "}
+                {selectedProduct.unit} · Final total confirmed by farm
+              </p>
+            </div>
+          );
+        })()}
 
         {errorMsg && (
           <p className="text-xs font-medium text-[#A8531B]" role="alert">

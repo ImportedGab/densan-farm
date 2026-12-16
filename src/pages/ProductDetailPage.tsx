@@ -171,7 +171,7 @@ export function ProductDetailPage() {
             )}
           </div>
 
-          <div className="border-y border-stone-hairline py-4">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-y border-stone-hairline py-4">
             {showPrice && product.price !== null ? (
               <div>
                 <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
@@ -194,6 +194,17 @@ export function ProductDetailPage() {
                 </span>
               </div>
             )}
+
+            <div className="text-right">
+              <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                Available Stock
+              </span>
+              <span className="font-mono text-base font-semibold text-ink">
+                {product.stock_qty > 0
+                  ? `${product.stock_qty} ${product.unit}`
+                  : "Out of stock"}
+              </span>
+            </div>
           </div>
 
           <Card className="p-4">

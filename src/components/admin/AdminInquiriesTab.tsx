@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Check,
   LayoutGrid,
   LayoutList,
   MapPin,
   PackageCheck,
   Phone,
 } from "lucide-react";
+import { InquiryDetailModal } from "@/components/admin/InquiryDetailModal";
 import { PaginationBar } from "@/components/admin/PaginationBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,13 @@ import {
   confirmInquiryAndDeductStock,
   updateInquiryStatus,
 } from "@/services/inquiryService";
-import type { Inquiry, InquiryStatus, Product } from "@/types/database";
+import {
+  calculateEstimatedTotal,
+  formatPricePHP,
+  type Inquiry,
+  type InquiryStatus,
+  type Product,
+} from "@/types/database";
 
 const STATUS_STEPS: InquiryStatus[] = [
   "new",
@@ -67,6 +73,7 @@ export function AdminInquiriesTab({
   const [filter, setFilter] = useState<"all" | InquiryStatus>("all");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [page, setPage] = useState(1);
+  const [viewingInquiryId, setViewingInquiryId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -92,6 +99,43 @@ export function AdminInquiriesTab({
     const start = (safePage - 1) * PAGE_SIZE;
     return filtered.slice(start, start + PAGE_SIZE);
   }, [filtered, safePage]);
+
+  const viewingInquiry = useMemo(
+    () => inquiries.find((i) => i.id === viewingInquiryId) ?? null,
+    [inquiries, viewingInquiryId]
+  );
+  const viewingProduct = viewingInquiry?.product_id
+    ? productMap.get(viewingInquiry.product_id)
+    : undefined;
+
+  const pipelineSummary = useMemo(() => {
+    const sumList = (list: Inquiry[]) => {
+      let total = 0;
+      let unpriced = 0;
+      for (const inq of list) {
+        const prod = inq.product_id ? productMap.get(inq.product_id) : undefined;
+        const est = calculateEstimatedTotal(prod, inq.requested_qty ?? 1, {
+          ignoreVisibility: true,
+        });
+        if (est !== null) {
+          total += est;
+        } else {
+          unpriced += 1;
+        }
+      }
+      return { total, unpriced, count: list.length };
+    };
+
+    const pending = sumList(
+      inquiries.filter((i) => i.status === "new" || i.status === "contacted")
+    );
+    const confirmed = sumList(
+      inquiries.filter((i) => i.status === "confirmed")
+    );
+    const current = sumList(filtered);
+
+    return { pending, confirmed, current };
+  }, [inquiries, filtered, productMap]);
 
   async function handleStatusChange(inquiry: Inquiry, nextStatus: InquiryStatus) {
     if (inquiry.status === nextStatus) return;
@@ -138,6 +182,59 @@ export function AdminInquiriesTab({
 
   return (
     <div className="space-y-4">
+      {/* Pipeline Estimated Value Summary */}
+      {!loading && inquiries.length > 0 && (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="rounded-lg border border-stone-hairline bg-card px-4 py-3">
+            <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+              Pending Pipeline ({pipelineSummary.pending.count})
+            </span>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-lg font-semibold text-ink">
+                {formatPricePHP(pipelineSummary.pending.total)}
+              </span>
+              {pipelineSummary.pending.unpriced > 0 && (
+                <span className="font-mono text-[10px] text-terracotta">
+                  +{pipelineSummary.pending.unpriced} unpriced
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-stone-hairline bg-card px-4 py-3">
+            <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+              Confirmed Orders ({pipelineSummary.confirmed.count})
+            </span>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-lg font-semibold text-forest">
+                {formatPricePHP(pipelineSummary.confirmed.total)}
+              </span>
+              {pipelineSummary.confirmed.unpriced > 0 && (
+                <span className="font-mono text-[10px] text-terracotta">
+                  +{pipelineSummary.confirmed.unpriced} unpriced
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-stone-hairline bg-sand/45 px-4 py-3">
+            <span className="block font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+              {filter === "all" ? "All Inquiries" : `${filter} Filter`} Est. ({pipelineSummary.current.count})
+            </span>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-lg font-semibold text-ink">
+                {formatPricePHP(pipelineSummary.current.total)}
+              </span>
+              {pipelineSummary.current.unpriced > 0 && (
+                <span className="font-mono text-[10px] text-terracotta">
+                  +{pipelineSummary.current.unpriced} unpriced
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Status Filters + View Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
@@ -258,147 +355,153 @@ export function AdminInquiriesTab({
                 linkedProduct?.listing_type === "meat");
 
             const phoneDigits = inquiry.contact_info.replace(/[^\d+]/g, "");
+            const estimatedTotal = calculateEstimatedTotal(
+              linkedProduct,
+              inquiry.requested_qty ?? 1,
+              { ignoreVisibility: true }
+            );
 
             return (
-              <Card key={inquiry.id} className="p-4 sm:p-5 space-y-3.5">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-serif text-lg font-medium text-ink">
-                        {inquiry.buyer_name}
-                      </h3>
-                      <Badge
-                        variant={statusBadgeVariant(inquiry.status)}
-                        className="capitalize"
-                      >
-                        {inquiry.status}
-                      </Badge>
-                      <Badge variant="outline" className="capitalize">
-                        {inquiry.fulfillment_method === "delivery"
-                          ? "Local Delivery"
-                          : "Farm Pickup"}
-                      </Badge>
+              <Card
+                key={inquiry.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setViewingInquiryId(inquiry.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setViewingInquiryId(inquiry.id);
+                  }
+                }}
+                aria-label={`View inquiry from ${inquiry.buyer_name}`}
+                className="group cursor-pointer overflow-hidden p-4 transition-all hover:border-forest/45 hover:shadow-sm sm:p-5"
+              >
+                <div className="flex items-stretch justify-between gap-4">
+                  {/* Left Content */}
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-serif text-lg font-medium text-ink transition-colors group-hover:text-forest">
+                          {inquiry.buyer_name}
+                        </h3>
+                        <Badge
+                          variant={statusBadgeVariant(inquiry.status)}
+                          className="capitalize"
+                        >
+                          {inquiry.status}
+                        </Badge>
+                        <Badge variant="outline" className="capitalize">
+                          {inquiry.fulfillment_method === "delivery"
+                            ? "Local Delivery"
+                            : "Farm Pickup"}
+                        </Badge>
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-ink-muted">
+                        {phoneDigits.length >= 7 ? (
+                          <a
+                            href={`tel:${phoneDigits}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 font-mono font-medium text-forest hover:underline"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                            {inquiry.contact_info}
+                          </a>
+                        ) : (
+                          <span className="font-mono text-ink">
+                            {inquiry.contact_info}
+                          </span>
+                        )}
+                        <span>·</span>
+                        <span className="font-mono text-[11px] text-ink-subtle">
+                          {formatDateTime(inquiry.created_at)}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-ink-muted">
-                      {phoneDigits.length >= 7 ? (
-                        <a
-                          href={`tel:${phoneDigits}`}
-                          className="inline-flex items-center gap-1 font-mono font-medium text-forest hover:underline"
+                    {(inquiry.product_snapshot || linkedProduct) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex max-w-full items-center rounded-md border border-stone-hairline bg-cream px-2.5 py-1 font-mono text-xs text-ink">
+                          <span className="truncate">
+                            {inquiry.product_snapshot || linkedProduct?.name}
+                            {inquiry.requested_qty
+                              ? ` × ${inquiry.requested_qty}${linkedProduct ? ` ${linkedProduct.unit}` : ""}`
+                              : ""}
+                          </span>
+                        </div>
+                        {estimatedTotal !== null ? (
+                          <span className="inline-flex items-center rounded-md border border-[#C5DBC7] bg-[#E6F0E7] px-2.5 py-1 font-mono text-xs font-semibold text-forest">
+                            Est. {formatPricePHP(estimatedTotal)}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md border border-stone-hairline bg-sand/50 px-2 py-1 font-serif text-xs italic text-terracotta">
+                            Quote needed
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {inquiry.fulfillment_method === "delivery" &&
+                      inquiry.delivery_address && (
+                        <div className="flex items-start gap-2 rounded-md border border-stone-hairline bg-sand/45 px-3 py-1.5 text-xs text-ink">
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-terracotta" />
+                          <div className="min-w-0">
+                            <span className="font-mono text-[10px] uppercase text-ink-subtle">
+                              Delivery Address:{" "}
+                            </span>
+                            <span className="font-medium">
+                              {inquiry.delivery_address}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                    {inquiry.message && (
+                      <p className="line-clamp-2 text-sm text-ink-muted">
+                        &ldquo;{inquiry.message}&rdquo;
+                      </p>
+                    )}
+
+                    {canDeductMeatStock && (
+                      <div className="pt-1">
+                        <Button
+                          type="button"
+                          variant="terracotta"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleConfirmAndDeduct(inquiry);
+                          }}
                         >
-                          <Phone className="h-3.5 w-3.5" />
-                          {inquiry.contact_info}
-                        </a>
+                          <PackageCheck className="h-4 w-4" />
+                          Confirm &amp; Deduct Stock
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right Enlarged Product Image */}
+                  {linkedProduct && (
+                    <div
+                      className={`relative shrink-0 self-center overflow-hidden rounded-lg border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center ${
+                        viewMode === "grid"
+                          ? "h-24 w-24 sm:h-28 sm:w-28"
+                          : "h-28 w-28 sm:h-36 sm:w-44"
+                      }`}
+                    >
+                      {linkedProduct.images[0] ? (
+                        <img
+                          src={linkedProduct.images[0]}
+                          alt={linkedProduct.name}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
                       ) : (
-                        <span className="font-mono text-ink">
-                          {inquiry.contact_info}
+                        <span className="px-2 text-center font-mono text-xs uppercase text-ink-subtle">
+                          {linkedProduct.sku}
                         </span>
                       )}
-                      <span>·</span>
-                      <span className="font-mono text-[11px] text-ink-subtle">
-                        {formatDateTime(inquiry.created_at)}
-                      </span>
                     </div>
-                  </div>
-
-                  {(inquiry.product_snapshot || linkedProduct) &&
-                    (linkedProduct && onEditProduct ? (
-                      <button
-                        type="button"
-                        onClick={() => onEditProduct(linkedProduct)}
-                        title={`Edit ${linkedProduct.sku}`}
-                        className="group flex items-center gap-2 rounded-md border border-stone-hairline bg-cream px-2.5 py-1.5 text-left font-mono text-xs text-ink transition-colors hover:border-forest/50 cursor-pointer"
-                      >
-                        <span className="h-7 w-8 shrink-0 overflow-hidden rounded border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
-                          {linkedProduct.images[0] ? (
-                            <img
-                              src={linkedProduct.images[0]}
-                              alt={linkedProduct.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span className="text-[9px] uppercase text-ink-subtle">
-                              {linkedProduct.sku}
-                            </span>
-                          )}
-                        </span>
-                        <span className="group-hover:text-forest">
-                          {inquiry.product_snapshot || linkedProduct.name}
-                          {inquiry.requested_qty
-                            ? ` × ${inquiry.requested_qty} ${linkedProduct.unit}`
-                            : ""}
-                        </span>
-                      </button>
-                    ) : (
-                      <div className="rounded-md border border-stone-hairline bg-cream px-3 py-1.5 font-mono text-xs text-ink">
-                        {inquiry.product_snapshot}
-                        {inquiry.requested_qty
-                          ? ` × ${inquiry.requested_qty}`
-                          : ""}
-                      </div>
-                    ))}
-                </div>
-
-                {inquiry.fulfillment_method === "delivery" &&
-                  inquiry.delivery_address && (
-                    <div className="flex items-start gap-2 rounded-md border border-stone-hairline bg-sand/45 px-3 py-2 text-xs text-ink">
-                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-terracotta" />
-                      <div>
-                        <span className="font-mono text-[10px] uppercase text-ink-subtle">
-                          Delivery Address:{" "}
-                        </span>
-                        <span className="font-medium">
-                          {inquiry.delivery_address}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                {inquiry.message && (
-                  <p className="text-sm text-ink-muted">
-                    &ldquo;{inquiry.message}&rdquo;
-                  </p>
-                )}
-
-                {/* Status Progression & Optional Stock Deduction */}
-                <div className="flex flex-col gap-2.5 border-t border-stone-hairline pt-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div
-                    className="inline-flex flex-wrap rounded-md border border-stone-border bg-cream p-0.5"
-                    role="group"
-                    aria-label="Update inquiry status"
-                  >
-                    {STATUS_STEPS.map((st) => {
-                      const active = inquiry.status === st;
-                      return (
-                        <button
-                          key={st}
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleStatusChange(inquiry, st)}
-                          className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors cursor-pointer ${
-                            active
-                              ? "bg-forest text-cream"
-                              : "text-ink-muted hover:text-ink"
-                          }`}
-                        >
-                          {active && <Check className="h-3 w-3" />}
-                          {st}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {canDeductMeatStock && (
-                    <Button
-                      type="button"
-                      variant="terracotta"
-                      size="sm"
-                      disabled={isBusy}
-                      onClick={() => void handleConfirmAndDeduct(inquiry)}
-                    >
-                      <PackageCheck className="h-4 w-4" />
-                      Confirm &amp; Deduct Stock
-                    </Button>
                   )}
                 </div>
               </Card>
@@ -414,6 +517,16 @@ export function AdminInquiriesTab({
           />
         </>
       )}
+
+      <InquiryDetailModal
+        inquiry={viewingInquiry}
+        product={viewingProduct}
+        busy={viewingInquiry ? busyId === viewingInquiry.id : false}
+        onClose={() => setViewingInquiryId(null)}
+        onStatusChange={handleStatusChange}
+        onConfirmAndDeduct={handleConfirmAndDeduct}
+        onEditProduct={onEditProduct}
+      />
     </div>
   );
 }

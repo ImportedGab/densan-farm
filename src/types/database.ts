@@ -189,3 +189,20 @@ export function formatPricePHP(price: number): string {
     maximumFractionDigits: hasDecimals ? 2 : 0,
   }).format(price)}`;
 }
+
+/**
+ * Computes an estimated total (unit price × qty).
+ * - Public side (default): returns null when show_price is false or price is null.
+ * - Admin side (ignoreVisibility: true): computes whenever numeric price is set.
+ */
+export function calculateEstimatedTotal(
+  product: Pick<Product, "price" | "show_price"> | undefined,
+  qty: number | null | undefined,
+  options?: { ignoreVisibility?: boolean }
+): number | null {
+  if (!product || product.price === null) return null;
+  if (!options?.ignoreVisibility && !shouldShowPrice(product)) return null;
+  const safeQty = qty ?? 0;
+  if (!Number.isFinite(safeQty) || safeQty <= 0) return null;
+  return product.price * safeQty;
+}
