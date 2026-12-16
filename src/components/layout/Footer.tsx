@@ -10,11 +10,16 @@ export function Footer() {
               Densan Farm
             </p>
             <span aria-hidden="true" className="h-6 w-px bg-stone-border" />
-            <img
-              src="/densan-emblem.png"
-              alt="Densan Farm emblem"
-              className="h-10 w-auto object-contain"
-            />
+            <picture>
+              <source srcSet="/densan-emblem.webp" type="image/webp" />
+              <img
+                src="/densan-emblem.png"
+                alt="Densan Farm emblem"
+                loading="lazy"
+                decoding="async"
+                className="h-10 w-auto object-contain"
+              />
+            </picture>
           </div>
           <p className="mt-2 text-xs text-ink-muted">
             Family-run livestock &amp; clean farm meats · Direct pickup &amp; local delivery

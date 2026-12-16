@@ -1,44 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Wifi } from "lucide-react";
+import { getNetworkConnection, isSlowConnection } from "@/lib/network";
+
+export { isSlowConnection };
 
 const DEFAULT_LAT = 10.91557;
 const DEFAULT_LNG = 124.972297;
 const SLOW_LOAD_TIMEOUT_MS = 4500;
 
 export type MapViewMode = "satellite" | "map";
-
-interface NetworkInformationLike extends EventTarget {
-  effectiveType?: string;
-  saveData?: boolean;
-  downlink?: number;
-}
-
-function getNetworkConnection(): NetworkInformationLike | undefined {
-  if (typeof navigator === "undefined") return undefined;
-  const nav = navigator as Navigator & {
-    connection?: NetworkInformationLike;
-    mozConnection?: NetworkInformationLike;
-    webkitConnection?: NetworkInformationLike;
-  };
-  return nav.connection || nav.mozConnection || nav.webkitConnection;
-}
-
-export function isSlowConnection(): boolean {
-  const conn = getNetworkConnection();
-  if (!conn) return false;
-  if (conn.saveData) return true;
-  if (
-    conn.effectiveType === "slow-2g" ||
-    conn.effectiveType === "2g" ||
-    conn.effectiveType === "3g"
-  ) {
-    return true;
-  }
-  if (typeof conn.downlink === "number" && conn.downlink > 0 && conn.downlink < 1.5) {
-    return true;
-  }
-  return false;
-}
 
 function parseCoords(mapsUrl: string): { lat: number; lng: number } {
   const match = mapsUrl.match(/(-?\d+\.\d+)[,\s+]+(-?\d+\.\d+)/);
@@ -66,6 +36,8 @@ interface FarmLocationMapProps {
   userManuallySelected?: boolean;
   onAutoFallbackToMap?: (reason: string) => void;
   heightClassName?: string;
+  /** Defers mounting the heavy Google Maps iframe until scrolled within 350px of viewport. */
+  deferUntilVisible?: boolean;
 }
 
 export function FarmLocationMap({
@@ -74,11 +46,36 @@ export function FarmLocationMap({
   userManuallySelected = false,
   onAutoFallbackToMap,
   heightClassName = "h-[400px] sm:h-[480px] lg:h-[560px]",
+  deferUntilVisible = true,
 }: FarmLocationMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastSizeRef = useRef<{ w: number; h: number }>({ w: 800, h: 520 });
   const [resizeEpoch, setResizeEpoch] = useState(0);
   const [loadedKey, setLoadedKey] = useState<string>("");
+  const [shouldMountIframe, setShouldMountIframe] = useState(!deferUntilVisible);
+
+  // Defer Google Maps iframe until scrolled near viewport so initial mobile load stays fast
+  useEffect(() => {
+    if (!deferUntilVisible || shouldMountIframe) return;
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShouldMountIframe(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldMountIframe(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "350px 0px" }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [deferUntilVisible, shouldMountIframe]);
 
   // Keep Google Maps iframe synced to container size across desktop/tablet/mobile resizes
   useEffect(() => {
@@ -140,11 +137,13 @@ export function FarmLocationMap({
 
   const embedUrl = buildGoogleEmbedUrl(mapsUrl, mode);
   const iframeKey = `${mode}-${resizeEpoch}-${mapsUrl}`;
-  const isLoaded = loadedKey === iframeKey;
+  const isLoaded = shouldMountIframe && loadedKey === iframeKey;
 
   // Watchdog: if Satellite takes > 4.5s to finish loading on a slow link, fall back to Map view
   useEffect(() => {
-    if (mode !== "satellite" || userManuallySelected || isLoaded) return;
+    if (!shouldMountIframe || mode !== "satellite" || userManuallySelected || isLoaded) {
+      return;
+    }
 
     const timer = setTimeout(() => {
       onAutoFallbackToMap?.(
@@ -153,7 +152,14 @@ export function FarmLocationMap({
     }, SLOW_LOAD_TIMEOUT_MS);
 
     return () => clearTimeout(timer);
-  }, [mode, userManuallySelected, isLoaded, iframeKey, onAutoFallbackToMap]);
+  }, [
+    shouldMountIframe,
+    mode,
+    userManuallySelected,
+    isLoaded,
+    iframeKey,
+    onAutoFallbackToMap,
+  ]);
 
   return (
     <div
@@ -172,19 +178,21 @@ export function FarmLocationMap({
         </div>
       )}
 
-      <iframe
-        key={iframeKey}
-        title={`Densan Farm Google ${mode === "satellite" ? "Satellite" : "Map"}`}
-        src={embedUrl}
-        width="100%"
-        height="100%"
-        loading="eager"
-        referrerPolicy="no-referrer-when-downgrade"
-        allowFullScreen
-        onLoad={() => setLoadedKey(iframeKey)}
-        className="absolute inset-0 block h-full w-full border-0"
-        style={{ width: "100%", height: "100%", border: 0 }}
-      />
+      {shouldMountIframe && (
+        <iframe
+          key={iframeKey}
+          title={`Densan Farm Google ${mode === "satellite" ? "Satellite" : "Map"}`}
+          src={embedUrl}
+          width="100%"
+          height="100%"
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+          onLoad={() => setLoadedKey(iframeKey)}
+          className="absolute inset-0 block h-full w-full border-0"
+          style={{ width: "100%", height: "100%", border: 0 }}
+        />
+      )}
     </div>
   );
 }

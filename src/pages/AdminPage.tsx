@@ -7,6 +7,7 @@ import { AdminSettingsTab } from "@/components/admin/AdminSettingsTab";
 import { ProductFormModal } from "@/components/admin/ProductFormModal";
 import { Button } from "@/components/ui/button";
 import { FarmLoader } from "@/components/ui/farm-loader";
+import { isSlowConnection } from "@/lib/network";
 import {
   getCurrentStaffSession,
   isDemoAuthMode,
@@ -54,9 +55,13 @@ export function AdminPage() {
 
   useEffect(() => {
     let active = true;
-    const minSplash = new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 4500);
-    });
+    const splashDurationMs = isSlowConnection() ? 0 : 4500;
+    const minSplash =
+      splashDurationMs > 0
+        ? new Promise<void>((resolve) => {
+            window.setTimeout(resolve, splashDurationMs);
+          })
+        : Promise.resolve();
 
     void getCurrentStaffSession().then(async (current) => {
       if (!active) return;

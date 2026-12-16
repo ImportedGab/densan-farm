@@ -640,6 +640,7 @@ export function ProductQuickModal({
                   mode={mapMode}
                   onAutoFallbackToMap={handleMapFallback}
                   heightClassName="h-[190px] sm:h-[210px]"
+                  deferUntilVisible={false}
                 />
                 <div className="border-t border-stone-hairline bg-card px-3.5 py-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-forest">

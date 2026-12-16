@@ -18,11 +18,16 @@ export function HeroSection() {
   return (
     <section className="relative w-full overflow-hidden border-b border-stone-hairline bg-[#142016]">
       {/* Back Layer (z-0): Full-width horizontal background image */}
-      <img
-        src={HERO_BACKGROUND_IMAGE}
-        alt="Densan Farm nipa hut, treehouse, and lush green fields"
-        className="absolute inset-0 z-0 h-full w-full object-cover object-center"
-      />
+      <picture>
+        <source srcSet="/hero-farm.webp" type="image/webp" />
+        <img
+          src={HERO_BACKGROUND_IMAGE}
+          alt="Densan Farm nipa hut, treehouse, and lush green fields"
+          fetchPriority="high"
+          decoding="async"
+          className="absolute inset-0 z-0 h-full w-full object-cover object-center"
+        />
+      </picture>
 
       {/* Contrast Scrim Layer (z-10): Ensures crisp readability while keeping the farm view bright */}
       <div

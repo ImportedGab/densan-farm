@@ -1,11 +1,34 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { buttonVariants } from "@/components/ui/button";
-import { AdminPage } from "@/pages/AdminPage";
+import { FarmLoader } from "@/components/ui/farm-loader";
 import { HomePage } from "@/pages/HomePage";
-import { LivestockCatalogPage } from "@/pages/LivestockCatalogPage";
-import { LoginPage } from "@/pages/LoginPage";
-import { ProductDetailPage } from "@/pages/ProductDetailPage";
+
+const LivestockCatalogPage = lazy(() =>
+  import("@/pages/LivestockCatalogPage").then((m) => ({
+    default: m.LivestockCatalogPage,
+  }))
+);
+const ProductDetailPage = lazy(() =>
+  import("@/pages/ProductDetailPage").then((m) => ({
+    default: m.ProductDetailPage,
+  }))
+);
+const LoginPage = lazy(() =>
+  import("@/pages/LoginPage").then((m) => ({ default: m.LoginPage }))
+);
+const AdminPage = lazy(() =>
+  import("@/pages/AdminPage").then((m) => ({ default: m.AdminPage }))
+);
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center bg-cream px-4 text-sm text-ink-muted">
+      Loading...
+    </div>
+  );
+}
 
 function NotFoundPage() {
   return (
@@ -28,13 +51,41 @@ export function App() {
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/" element={<HomePage />} />
-          <Route path="/livestock" element={<LivestockCatalogPage />} />
-          <Route path="/livestock/:id" element={<ProductDetailPage />} />
+          <Route
+            path="/livestock"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <LivestockCatalogPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/livestock/:id"
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <ProductDetailPage />
+              </Suspense>
+            }
+          />
           <Route path="/about" element={<Navigate to="/#about" replace />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/admin" element={<AdminPage />} />
+        <Route
+          path="/login"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <LoginPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <Suspense fallback={<FarmLoader label="Loading admin portal" />}>
+              <AdminPage />
+            </Suspense>
+          }
+        />
       </Routes>
     </BrowserRouter>
   );

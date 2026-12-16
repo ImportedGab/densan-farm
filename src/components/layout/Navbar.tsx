@@ -27,11 +27,15 @@ export function Navbar() {
             aria-hidden="true"
             className="h-6 w-px bg-stone-border sm:h-7"
           />
-          <img
-            src="/densan-emblem.png"
-            alt="Densan Farm emblem"
-            className="h-9 w-auto object-contain sm:h-11"
-          />
+          <picture>
+            <source srcSet="/densan-emblem.webp" type="image/webp" />
+            <img
+              src="/densan-emblem.png"
+              alt="Densan Farm emblem"
+              decoding="async"
+              className="h-9 w-auto object-contain sm:h-11"
+            />
+          </picture>
         </Link>
 
         {/* Desktop Navigation */}

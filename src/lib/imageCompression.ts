@@ -1,9 +1,8 @@
-import imageCompression from "browser-image-compression";
-
 /**
  * Compresses camera or gallery images on the client before upload
  * so product photos load fast on mobile data and stay well within
  * the 1 GB Supabase Storage free tier.
+ * Dynamically imports `browser-image-compression` only when needed.
  */
 export async function compressProductImage(file: File): Promise<File> {
   // Skip compression for tiny files (< 120 KB) or non-images
@@ -12,6 +11,9 @@ export async function compressProductImage(file: File): Promise<File> {
   }
 
   try {
+    const { default: imageCompression } = await import(
+      "browser-image-compression"
+    );
     const compressedBlob = await imageCompression(file, {
       maxSizeMB: 0.35,
       maxWidthOrHeight: 1400,

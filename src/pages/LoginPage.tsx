@@ -63,11 +63,15 @@ export function LoginPage() {
               Densan Farm
             </span>
             <span aria-hidden="true" className="h-7 w-px bg-stone-border" />
-            <img
-              src="/densan-emblem.png"
-              alt="Densan Farm emblem"
-              className="h-11 w-auto object-contain"
-            />
+            <picture>
+              <source srcSet="/densan-emblem.webp" type="image/webp" />
+              <img
+                src="/densan-emblem.png"
+                alt="Densan Farm emblem"
+                decoding="async"
+                className="h-11 w-auto object-contain"
+              />
+            </picture>
           </Link>
           <p className="mt-2 font-mono text-xs uppercase tracking-wider text-ink-subtle">
             Admin Portal Sign-In
