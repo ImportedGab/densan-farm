@@ -556,3 +556,52 @@ export async function listStockLogs(productId?: string): Promise<StockLog[]> {
   }
   return (data ?? []) as StockLog[];
 }
+
+function extractStoragePathFromPublicUrl(url: string): string | null {
+  const marker = "/storage/v1/object/public/product-photos/";
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  const rawPath = url.slice(idx + marker.length).split("?")[0];
+  return rawPath ? decodeURIComponent(rawPath) : null;
+}
+
+export async function deleteProduct(productId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) {
+    const products = getMockProducts();
+    const next = products.filter((p) => p.id !== productId);
+    saveMockProducts(next);
+    return;
+  }
+
+  // Best-effort cleanup of any photos uploaded to our own `product-photos` bucket
+  const { data: existing } = await supabase
+    .from("products")
+    .select("images")
+    .eq("id", productId)
+    .maybeSingle();
+
+  const existingImages = Array.isArray(existing?.images)
+    ? (existing.images as string[])
+    : [];
+  const storagePaths = existingImages
+    .map(extractStoragePathFromPublicUrl)
+    .filter((p): p is string => Boolean(p));
+
+  if (storagePaths.length > 0) {
+    await supabase.storage.from("product-photos").remove(storagePaths);
+  }
+
+  const { error } = await supabase
+    .from("products")
+    .delete()
+    .eq("id", productId);
+
+  if (error) {
+    throw new Error(
+      error.message.toLowerCase().includes("row-level security") ||
+        error.message.toLowerCase().includes("permission")
+        ? "Only admin accounts can permanently delete products."
+        : `Could not delete product: ${error.message}`
+    );
+  }
+}

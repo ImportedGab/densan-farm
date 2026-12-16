@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
 import { PaginationBar } from "@/components/admin/PaginationBar";
 import { ProductFormModal } from "@/components/admin/ProductFormModal";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  deleteProduct,
   listStockLogs,
   stepMeatStock,
   togglePublishProduct,
@@ -37,6 +39,7 @@ interface AdminProductsTabProps {
   loading: boolean;
   onProductUpdated: (updated: Product) => void;
   onProductCreated: (created: Product) => void;
+  onProductDeleted: (productId: string) => void;
 }
 
 const PAGE_SIZE = 10;
@@ -46,6 +49,7 @@ export function AdminProductsTab({
   loading,
   onProductUpdated,
   onProductCreated,
+  onProductDeleted,
 }: AdminProductsTabProps) {
   const [filterType, setFilterType] = useState<"all" | ListingType>("all");
   const [search, setSearch] = useState("");
@@ -56,6 +60,8 @@ export function AdminProductsTab({
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   const [logsOpen, setLogsOpen] = useState(false);
   const [logs, setLogs] = useState<StockLog[]>([]);
@@ -174,6 +180,24 @@ export function AdminProductsTab({
       );
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingProduct) return;
+    setDeletingBusy(true);
+    setErrorMsg(null);
+    try {
+      await deleteProduct(deletingProduct.id);
+      onProductDeleted(deletingProduct.id);
+      setDeletingProduct(null);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not delete product."
+      );
+      setDeletingProduct(null);
+    } finally {
+      setDeletingBusy(false);
     }
   }
 
@@ -577,38 +601,54 @@ export function AdminProductsTab({
                         )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <Button
-                          type="button"
-                          variant={isHidden ? "default" : "outline"}
-                          size="sm"
-                          disabled={isBusy}
-                          onClick={() => void handleTogglePublish(product)}
-                        >
-                          {product.is_published ? (
-                            <>
-                              <EyeOff className="h-3.5 w-3.5" />
-                              Hide
-                            </>
-                          ) : (
-                            <>
-                              <Eye className="h-3.5 w-3.5" />
-                              Publish
-                            </>
-                          )}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setEditingProduct(product);
-                            setFormOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
+                      <div className="space-y-1.5">
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <Button
+                            type="button"
+                            variant={isHidden ? "default" : "outline"}
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => void handleTogglePublish(product)}
+                          >
+                            {product.is_published ? (
+                              <>
+                                <EyeOff className="h-3.5 w-3.5" />
+                                Hide
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="h-3.5 w-3.5" />
+                                Publish
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setEditingProduct(product);
+                              setFormOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        </div>
+
+                        {isHidden && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => setDeletingProduct(product)}
+                            className="w-full border-[#D9A7A7] bg-card text-[#9E3232] hover:bg-[#FBEAEA] hover:text-[#7E2424]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete Permanently
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -841,6 +881,21 @@ export function AdminProductsTab({
                         <Pencil className="h-3.5 w-3.5" />
                         Edit
                       </Button>
+
+                      {isHidden && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => setDeletingProduct(product)}
+                          title={`Delete ${product.sku} permanently`}
+                          className="border-[#D9A7A7] bg-card text-[#9E3232] hover:bg-[#FBEAEA] hover:text-[#7E2424]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Delete</span>
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -872,6 +927,57 @@ export function AdminProductsTab({
           setFormOpen(false);
         }}
       />
+
+      {/* Centered Blurred Permanent Delete Confirmation Popup */}
+      {deletingProduct && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-product-title"
+          onClick={() => {
+            if (!deletingBusy) setDeletingProduct(null);
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-stone-border bg-card p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
+                {deletingProduct.sku} · {deletingProduct.category}
+              </p>
+              <h2
+                id="delete-product-title"
+                className="mt-1 font-serif text-xl font-medium text-ink"
+              >
+                Delete &ldquo;{deletingProduct.name}&rdquo;?
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                This permanently removes the listing and its stock logs. Past buyer inquiries will keep their text snapshot.
+              </p>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deletingBusy}
+                onClick={() => setDeletingProduct(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => void handleConfirmDelete()}
+                className="bg-[#B33A3A] text-cream hover:bg-[#992F2F] focus-visible:ring-[#B33A3A]"
+              >
+                {deletingBusy ? "Deleting..." : "Delete Permanently"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

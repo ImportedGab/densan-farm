@@ -189,6 +189,9 @@ export function AdminPage() {
                 prev.map((p) => (p.id === updated.id ? updated : p))
               )
             }
+            onProductDeleted={(deletedId) =>
+              setProducts((prev) => prev.filter((p) => p.id !== deletedId))
+            }
           />
         )}
 
