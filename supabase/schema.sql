@@ -58,23 +58,31 @@ CREATE INDEX IF NOT EXISTS idx_products_category
 CREATE TABLE IF NOT EXISTS public.inquiries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id uuid REFERENCES public.products(id) ON DELETE SET NULL,
-  product_snapshot text NOT NULL DEFAULT '',
+  product_snapshot text NOT NULL DEFAULT '' CHECK (char_length(product_snapshot) <= 160),
   inquiry_type text NOT NULL CHECK (inquiry_type IN ('livestock', 'meat', 'general')),
-  buyer_name text NOT NULL,
-  contact_info text NOT NULL,
-  requested_qty numeric(10, 2) CHECK (requested_qty IS NULL OR requested_qty > 0),
+  buyer_name text NOT NULL CHECK (char_length(btrim(buyer_name)) BETWEEN 2 AND 120),
+  contact_info text NOT NULL CHECK (char_length(btrim(contact_info)) BETWEEN 4 AND 80),
+  requested_qty numeric(10, 2) CHECK (
+    requested_qty IS NULL OR (requested_qty > 0 AND requested_qty <= 10000)
+  ),
   fulfillment_method text NOT NULL CHECK (fulfillment_method IN ('pickup', 'delivery')),
-  delivery_address text,
-  message text NOT NULL DEFAULT '',
+  delivery_address text CHECK (delivery_address IS NULL OR char_length(delivery_address) <= 300),
+  message text NOT NULL DEFAULT '' CHECK (char_length(message) <= 1000),
   status text NOT NULL DEFAULT 'new' CHECK (
     status IN ('new', 'contacted', 'confirmed', 'closed')
   ),
   handled_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (
+    fulfillment_method = 'pickup'
+    OR (delivery_address IS NOT NULL AND char_length(btrim(delivery_address)) > 0)
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_inquiries_status_created
   ON public.inquiries (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inquiries_created_at
+  ON public.inquiries (created_at DESC);
 
 -- 1d. Inventory Stock Audit Logs
 CREATE TABLE IF NOT EXISTS public.stock_logs (
@@ -141,6 +149,52 @@ CREATE TRIGGER trg_farm_settings_updated_at
   BEFORE UPDATE ON public.farm_settings
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
+
+-- Server-side anti-spam rate-limit trigger on public.inquiries.
+-- ALLOWS: Normal buyers submitting up to 3 inquiries per 5 minutes from the same contact
+--         (and up to 30 inquiries per 10 minutes globally across the farm).
+-- BLOCKS: Direct REST API spam floods even if an attacker bypasses the React UI.
+CREATE OR REPLACE FUNCTION public.check_inquiry_rate_limit()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_norm_contact text := lower(regexp_replace(coalesce(NEW.contact_info, ''), '\s+', '', 'g'));
+  v_contact_recent integer;
+  v_global_recent integer;
+BEGIN
+  SELECT count(*)
+    INTO v_contact_recent
+    FROM public.inquiries
+   WHERE created_at > now() - interval '5 minutes'
+     AND lower(regexp_replace(contact_info, '\s+', '', 'g')) = v_norm_contact;
+
+  IF v_contact_recent >= 3 THEN
+    RAISE EXCEPTION 'Inquiry rate limit exceeded for this contact. Please try again in a few minutes.'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT count(*)
+    INTO v_global_recent
+    FROM public.inquiries
+   WHERE created_at > now() - interval '10 minutes';
+
+  IF v_global_recent >= 30 THEN
+    RAISE EXCEPTION 'Inquiry rate limit reached temporarily. Please message Densan Farm on Facebook.'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_inquiries_rate_limit ON public.inquiries;
+CREATE TRIGGER trg_inquiries_rate_limit
+  BEFORE INSERT ON public.inquiries
+  FOR EACH ROW
+  EXECUTE FUNCTION public.check_inquiry_rate_limit();
 
 -- Automatically create a profile row whenever an owner account is created in Supabase Auth.
 CREATE OR REPLACE FUNCTION public.handle_new_user()

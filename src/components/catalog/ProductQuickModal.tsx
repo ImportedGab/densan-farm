@@ -80,6 +80,7 @@ export function ProductQuickModal({
   const [fulfillment, setFulfillment] = useState<FulfillmentMethod>("pickup");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [message, setMessage] = useState("");
+  const [websiteHp, setWebsiteHp] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<Inquiry | null>(null);
@@ -131,6 +132,7 @@ export function ProductQuickModal({
     setFulfillment("pickup");
     setDeliveryAddress("");
     setMessage("");
+    setWebsiteHp("");
     setErrorMsg(null);
     setSubmitted(null);
     setOutsideClicks(0);
@@ -314,6 +316,7 @@ export function ProductQuickModal({
         fulfillment_method: fulfillment,
         delivery_address: fulfillment === "delivery" ? deliveryAddress : null,
         message: message.trim() || "Available pa po?",
+        website_hp: websiteHp,
       });
       setSubmitted(created);
     } catch (err) {
@@ -761,6 +764,23 @@ export function ProductQuickModal({
                   onSubmit={handleSubmit}
                   className="space-y-3 rounded-xl border border-stone-border bg-cream/75 p-4"
                 >
+                  {/* Invisible anti-spam honeypot field */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -left-[9999px] h-0 w-0 overflow-hidden opacity-0"
+                  >
+                    <label htmlFor="qm-website-hp">Website</label>
+                    <input
+                      id="qm-website-hp"
+                      type="text"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={websiteHp}
+                      onChange={(e) => setWebsiteHp(e.target.value)}
+                    />
+                  </div>
+
                   <div>
                     <label
                       htmlFor="qm-buyer-name"
@@ -771,6 +791,7 @@ export function ProductQuickModal({
                     <Input
                       id="qm-buyer-name"
                       required
+                      maxLength={120}
                       disabled={isUnavailable}
                       value={buyerName}
                       onChange={(e) => setBuyerName(e.target.value)}
@@ -790,6 +811,7 @@ export function ProductQuickModal({
                       id="qm-contact-info"
                       type="tel"
                       required
+                      maxLength={80}
                       disabled={isUnavailable}
                       value={contactInfo}
                       onChange={(e) => setContactInfo(formatContactInput(e.target.value))}
@@ -882,6 +904,7 @@ export function ProductQuickModal({
                       <Input
                         id="qm-delivery-address"
                         required
+                        maxLength={300}
                         disabled={isUnavailable}
                         value={deliveryAddress}
                         onChange={(e) => setDeliveryAddress(e.target.value)}
@@ -900,6 +923,7 @@ export function ProductQuickModal({
                     </label>
                     <Input
                       id="qm-message"
+                      maxLength={1000}
                       disabled={isUnavailable}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}

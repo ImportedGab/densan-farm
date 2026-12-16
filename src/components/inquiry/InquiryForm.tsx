@@ -47,6 +47,7 @@ export function InquiryForm({
   const [qty, setQty] = useState("1");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [message, setMessage] = useState("");
+  const [websiteHp, setWebsiteHp] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<Inquiry | null>(null);
@@ -100,12 +101,14 @@ export function InquiryForm({
         fulfillment_method: fulfillment,
         delivery_address: fulfillment === "delivery" ? deliveryAddress : null,
         message,
+        website_hp: websiteHp,
       });
       setSubmitted(created);
       setBuyerName("");
       setContactInfo("");
       setDeliveryAddress("");
       setMessage("");
+      setWebsiteHp("");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Could not send inquiry. Please try again."
@@ -194,6 +197,22 @@ export function InquiryForm({
   return (
     <Card className="p-6">
       <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Invisible anti-spam honeypot field */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-[9999px] h-0 w-0 overflow-hidden opacity-0"
+        >
+          <label htmlFor="inquiry-website-hp">Website</label>
+          <input
+            id="inquiry-website-hp"
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            value={websiteHp}
+            onChange={(e) => setWebsiteHp(e.target.value)}
+          />
+        </div>
         {selectedProduct && (
           <div className="flex items-center justify-between gap-2 rounded-md border border-forest/25 bg-sand/70 px-3 py-2 text-xs">
             <span className="font-mono font-medium text-forest">
@@ -253,6 +272,7 @@ export function InquiryForm({
             <Input
               id="buyer-name"
               required
+              maxLength={120}
               value={buyerName}
               onChange={(e) => setBuyerName(e.target.value)}
               placeholder="Juan Dela Cruz"
@@ -267,6 +287,7 @@ export function InquiryForm({
               id="buyer-contact"
               type="tel"
               required
+              maxLength={80}
               value={contactInfo}
               onChange={(e) => setContactInfo(formatContactInput(e.target.value))}
               placeholder="0992 123 4567"
@@ -383,6 +404,7 @@ export function InquiryForm({
             <Input
               id="delivery-address"
               required
+              maxLength={300}
               value={deliveryAddress}
               onChange={(e) => setDeliveryAddress(e.target.value)}
               placeholder="Barangay, street, and landmark"
@@ -398,6 +420,7 @@ export function InquiryForm({
           <textarea
             id="buyer-notes"
             rows={3}
+            maxLength={1000}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Preferred pickup day, cut thickness, or questions"

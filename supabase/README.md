@@ -29,3 +29,15 @@ Follow these steps when connecting your live Supabase project (free tier). Until
 2. Find both values in **Project Settings → API** inside Supabase.
 3. **Never** put the `service_role` key anywhere in frontend code or `.env.local`.
 4. Confirm `.env.local` is ignored by git (already listed in `.gitignore`).
+
+
+## 5. Security, Anti-Spam & DDoS Protections Included (\$0/month)
+- **Cloudflare Pages Edge CDN:** Recommended host for free, unmetered L3/L4/L7 DDoS mitigation (`public/_redirects` handles SPA routing and `public/_headers` sets clickjacking/MIME/referrer headers; `vercel.json` mirrors the same for Vercel).
+- **Plain-English Inquiry Guardrails (`schema.sql`):**
+  - `CHECK` constraints cap `buyer_name` (2–120 chars), `contact_info` (4–80 chars), `delivery_address` (<= 300 chars), `message` (<= 1,000 chars), and `requested_qty` (<= 10,000).
+  - `check_inquiry_rate_limit` trigger **allows** normal buyers up to 3 inquiries per 5 minutes per contact (and up to 30 inquiries per 10 minutes globally) and **blocks** automated REST API floods even if someone bypasses the frontend.
+- **Frontend & Service Guardrails (`inquiryService.ts`):**
+  - Hidden `website_hp` honeypot silently drops bot submissions.
+  - 15-second cooldown + max 5 inquiries per 10 minutes per browser.
+  - Anonymous inserts do not chain `.select("*")`, keeping buyer PII strictly unreadable to `anon`.
+- **Optional Future Upgrade (v2):** If automated spam ever escalates on a high-traffic link, add a free **Cloudflare Turnstile** widget verified inside a Supabase Edge Function.

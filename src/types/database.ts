@@ -132,6 +132,8 @@ export interface InquiryInput {
   fulfillment_method: FulfillmentMethod;
   delivery_address?: string | null;
   message?: string;
+  /** Invisible anti-spam honeypot field — must remain empty for human submissions. */
+  website_hp?: string;
 }
 
 export type FarmSettingsInput = Omit<FarmSettings, "id" | "updated_by" | "updated_at">;
