@@ -15,6 +15,32 @@ function notifyMockListeners(session: StaffSession | null): void {
   mockListeners.forEach((cb) => cb(session));
 }
 
+function friendlyAuthError(raw?: string): string {
+  const msg = (raw ?? "").toLowerCase();
+  if (
+    msg.includes("invalid login credentials") ||
+    msg.includes("invalid_credentials") ||
+    msg.includes("invalid email or password")
+  ) {
+    return "Incorrect email or password. Please double-check and try again.";
+  }
+  if (msg.includes("email not confirmed")) {
+    return "This owner account isn't confirmed yet. Enable 'Auto Confirm User' in Supabase Auth.";
+  }
+  if (msg.includes("rate limit") || msg.includes("too many requests")) {
+    return "Too many sign-in attempts. Please wait a minute and try again.";
+  }
+  if (
+    msg.includes("invalid path") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("network") ||
+    msg.includes("load failed")
+  ) {
+    return "Could not connect to the farm server. Please check your internet connection or Supabase Project URL.";
+  }
+  return "Unable to sign in right now. Please check your email and password and try again.";
+}
+
 async function fetchActiveProfile(userId: string): Promise<Profile> {
   if (!supabase) {
     throw new Error("Supabase client is not configured.");
@@ -27,7 +53,7 @@ async function fetchActiveProfile(userId: string): Promise<Profile> {
     .maybeSingle();
 
   if (error) {
-    throw new Error(`Failed to verify staff profile: ${error.message}`);
+    throw new Error("Could not verify your staff access right now. Please try again.");
   }
   if (!data || !data.is_active) {
     await supabase.auth.signOut();
@@ -59,7 +85,7 @@ export async function signInWithPassword(
   });
 
   if (error || !data.user) {
-    throw new Error(error?.message ?? "Invalid email or password.");
+    throw new Error(friendlyAuthError(error?.message));
   }
 
   const profile = await fetchActiveProfile(data.user.id);

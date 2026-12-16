@@ -6,6 +6,7 @@ import { AdminProductsTab } from "@/components/admin/AdminProductsTab";
 import { AdminSettingsTab } from "@/components/admin/AdminSettingsTab";
 import { ProductFormModal } from "@/components/admin/ProductFormModal";
 import { Button } from "@/components/ui/button";
+import { FarmLoader } from "@/components/ui/farm-loader";
 import {
   getCurrentStaffSession,
   isDemoAuthMode,
@@ -53,8 +54,11 @@ export function AdminPage() {
 
   useEffect(() => {
     let active = true;
+    const minSplash = new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 4500);
+    });
 
-    void getCurrentStaffSession().then((current) => {
+    void getCurrentStaffSession().then(async (current) => {
       if (!active) return;
       if (!current) {
         setCheckingAuth(false);
@@ -62,8 +66,10 @@ export function AdminPage() {
         return;
       }
       setSession(current);
+      // Preload dashboard data while the 1.8s farmer loader plays
+      await Promise.all([loadDashboardData(), minSplash]);
+      if (!active) return;
       setCheckingAuth(false);
-      void loadDashboardData();
     });
 
     const unsubscribe = onAuthStateChange((nextSession) => {
@@ -86,11 +92,7 @@ export function AdminPage() {
   }
 
   if (checkingAuth) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-cream text-sm text-ink-muted">
-        Loading admin portal...
-      </div>
-    );
+    return <FarmLoader label="Loading admin portal" />;
   }
 
   if (!session) {
