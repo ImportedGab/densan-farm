@@ -18,9 +18,20 @@ export function Navbar() {
         <Link
           to="/"
           onClick={() => setMobileOpen(false)}
-          className="font-serif text-xl font-semibold tracking-tight text-forest"
+          className="flex items-center gap-2.5 sm:gap-3.5"
         >
-          Densan Farm
+          <span className="font-serif text-lg font-semibold tracking-tight text-forest sm:text-xl">
+            Densan Farm
+          </span>
+          <span
+            aria-hidden="true"
+            className="h-6 w-px bg-stone-border sm:h-7"
+          />
+          <img
+            src="/densan-emblem.png"
+            alt="Densan Farm emblem"
+            className="h-9 w-auto object-contain sm:h-11"
+          />
         </Link>
 
         {/* Desktop Navigation */}

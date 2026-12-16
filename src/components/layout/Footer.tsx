@@ -5,8 +5,18 @@ export function Footer() {
     <footer className="border-t border-stone-hairline bg-sand/50">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
         <div>
-          <p className="font-serif text-lg font-semibold text-forest">Densan Farm</p>
-          <p className="mt-1 text-xs text-ink-muted">
+          <div className="flex items-center gap-3">
+            <p className="font-serif text-lg font-semibold text-forest">
+              Densan Farm
+            </p>
+            <span aria-hidden="true" className="h-6 w-px bg-stone-border" />
+            <img
+              src="/densan-emblem.png"
+              alt="Densan Farm emblem"
+              className="h-10 w-auto object-contain"
+            />
+          </div>
+          <p className="mt-2 text-xs text-ink-muted">
             Family-run livestock &amp; clean farm meats · Direct pickup &amp; local delivery
           </p>
         </div>
