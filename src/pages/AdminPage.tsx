@@ -35,6 +35,7 @@ export function AdminPage() {
   const [loadingData, setLoadingData] = useState(true);
   const [editingInquiryProduct, setEditingInquiryProduct] =
     useState<Product | null>(null);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
 
   const loadDashboardData = useCallback(async () => {
     setLoadingData(true);
@@ -127,7 +128,7 @@ export function AdminPage() {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => void handleSignOut()}
+              onClick={() => setConfirmSignOutOpen(true)}
             >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sign Out</span>
@@ -214,6 +215,50 @@ export function AdminPage() {
           }}
         />
       </main>
+
+      {/* Sign Out Confirmation Modal */}
+      {confirmSignOutOpen && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="signout-confirm-title"
+          onClick={() => setConfirmSignOutOpen(false)}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-stone-border bg-card p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h2
+                id="signout-confirm-title"
+                className="font-serif text-xl font-medium text-ink"
+              >
+                Sign out of Densan Admin?
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                You will be returned to the sign-in screen. Any saved products and settings remain intact.
+              </p>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmSignOutOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="bg-[#B33A3A] text-cream hover:bg-[#993030]"
+              >
+                Continue Sign Out
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
