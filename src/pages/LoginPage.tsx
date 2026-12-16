@@ -55,10 +55,21 @@ export function LoginPage() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-cream px-4 py-10">
       <div className="w-full max-w-sm space-y-5">
         <div className="text-center">
-          <Link to="/" className="font-serif text-2xl font-semibold text-forest">
-            Densan Farm
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center gap-3"
+          >
+            <span className="font-serif text-2xl font-semibold text-forest">
+              Densan Farm
+            </span>
+            <span aria-hidden="true" className="h-7 w-px bg-stone-border" />
+            <img
+              src="/densan-emblem.png"
+              alt="Densan Farm emblem"
+              className="h-11 w-auto object-contain"
+            />
           </Link>
-          <p className="mt-1 font-mono text-xs uppercase tracking-wider text-ink-subtle">
+          <p className="mt-2 font-mono text-xs uppercase tracking-wider text-ink-subtle">
             Admin Portal Sign-In
           </p>
         </div>
