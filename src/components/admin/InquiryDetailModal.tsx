@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   MapPin,
   PackageCheck,
   Pencil,
@@ -13,6 +14,7 @@ import {
 import { StatusBadge } from "@/components/catalog/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { copyTextToClipboard, formatOrderSummary } from "@/lib/utils";
 import {
   calculateEstimatedTotal,
   formatPricePHP,
@@ -71,9 +73,11 @@ export function InquiryDetailModal({
   onEditProduct,
 }: InquiryDetailModalProps) {
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   useEffect(() => {
     setActivePhotoIndex(0);
+    setCopiedSummary(false);
   }, [inquiry?.id]);
 
   useEffect(() => {
@@ -538,24 +542,52 @@ export function InquiryDetailModal({
             </section>
           </div>
 
-          {/* Footer: Explicit Opt-In Edit Listing + Close */}
-          <div className="flex items-center justify-between gap-2 border-t border-stone-hairline bg-card px-5 py-3.5">
-            {product && onEditProduct ? (
+          {/* Footer: Copy Summary + Explicit Opt-In Edit Listing + Close */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-hairline bg-card px-5 py-3.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  onClose();
-                  onEditProduct(product);
+                onClick={async () => {
+                  const summary = formatOrderSummary(inquiry, product, {
+                    ignoreVisibility: true,
+                  });
+                  const ok = await copyTextToClipboard(summary);
+                  if (ok) {
+                    setCopiedSummary(true);
+                    setTimeout(() => setCopiedSummary(false), 2200);
+                  }
                 }}
               >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit Listing
+                {copiedSummary ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-forest" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Summary
+                  </>
+                )}
               </Button>
-            ) : (
-              <span />
-            )}
+
+              {product && onEditProduct && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onClose();
+                    onEditProduct(product);
+                  }}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit Listing
+                </Button>
+              )}
+            </div>
 
             <Button type="button" variant="default" size="sm" onClick={onClose}>
               Close

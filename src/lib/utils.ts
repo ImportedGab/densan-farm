@@ -1,5 +1,12 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import {
+  calculateEstimatedTotal,
+  formatPricePHP,
+  shouldShowPrice,
+  type Inquiry,
+  type Product,
+} from "@/types/database";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -46,4 +53,93 @@ export function validateContactInput(value: string): string | null {
   }
 
   return null;
+}
+
+/**
+ * Formats a clean, paste-ready plain-text order/reservation summary for
+ * Facebook Messenger, Viber, or SMS. Respects `shouldShowPrice` on public views.
+ */
+export function formatOrderSummary(
+  inquiry: Inquiry,
+  product?: Product | null,
+  options?: { ignoreVisibility?: boolean }
+): string {
+  const lines: string[] = ["Densan Farm — Order / Reservation Summary"];
+
+  const itemLabel =
+    inquiry.product_snapshot ||
+    (product ? `${product.sku} · ${product.name}` : "General Inquiry");
+  lines.push(`Item: ${itemLabel}`);
+
+  if (inquiry.requested_qty && inquiry.requested_qty > 0) {
+    const unitSuffix = product ? ` ${product.unit}` : "";
+    lines.push(`Quantity: ${inquiry.requested_qty}${unitSuffix}`);
+  }
+
+  if (product) {
+    const est = calculateEstimatedTotal(product, inquiry.requested_qty ?? 1, {
+      ignoreVisibility: options?.ignoreVisibility,
+    });
+    if (est !== null && product.price !== null) {
+      const hiddenNote =
+        options?.ignoreVisibility && !shouldShowPrice(product)
+          ? " (hidden price)"
+          : "";
+      lines.push(
+        `Est. Total: ${formatPricePHP(est)} (${formatPricePHP(product.price)} / ${product.unit})${hiddenNote}`
+      );
+    } else {
+      lines.push("Pricing: Ask for Price");
+    }
+  }
+
+  lines.push(
+    `Fulfillment: ${
+      inquiry.fulfillment_method === "delivery"
+        ? "Local Delivery"
+        : "Farm Pickup"
+    }`
+  );
+
+  if (inquiry.fulfillment_method === "delivery" && inquiry.delivery_address) {
+    lines.push(`Address: ${inquiry.delivery_address}`);
+  }
+
+  lines.push(`Buyer: ${inquiry.buyer_name}`);
+  lines.push(`Contact: ${inquiry.contact_info}`);
+
+  if (inquiry.message?.trim()) {
+    lines.push(`Note: ${inquiry.message.trim()}`);
+  }
+
+  return lines.join("\n");
+}
+
+/**
+ * Copies text to the clipboard with a fallback for older mobile browsers.
+ */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback
+  }
+
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
 }

@@ -1,10 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { Check, CheckCircle2, Copy, MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { submitInquiry } from "@/services/inquiryService";
-import { formatContactInput, validateContactInput } from "@/lib/utils";
+import {
+  copyTextToClipboard,
+  formatContactInput,
+  formatOrderSummary,
+  validateContactInput,
+} from "@/lib/utils";
 import {
   calculateEstimatedTotal,
   formatPricePHP,
@@ -18,12 +23,17 @@ interface InquiryFormProps {
   selectedProduct?: Product | null;
   onClearProduct?: () => void;
   defaultType?: InquiryType;
+  facebookUrl?: string;
 }
+
+const DEFAULT_FACEBOOK_URL =
+  "https://www.facebook.com/profile.php?id=61593779994123";
 
 export function InquiryForm({
   selectedProduct = null,
   onClearProduct,
   defaultType = "livestock",
+  facebookUrl,
 }: InquiryFormProps) {
   const [inquiryType, setInquiryType] = useState<InquiryType>(
     selectedProduct ? selectedProduct.listing_type : defaultType
@@ -40,6 +50,7 @@ export function InquiryForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<Inquiry | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   useEffect(() => {
     if (selectedProduct) {
@@ -126,12 +137,49 @@ export function InquiryForm({
             {submitted.product_snapshot ? ` for ${submitted.product_snapshot}` : ""}. Our team will reach out via{" "}
             <span className="font-mono text-ink">{submitted.contact_info}</span>.
           </p>
-          <div className="pt-2">
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={async () => {
+                const summary = formatOrderSummary(submitted, selectedProduct);
+                const ok = await copyTextToClipboard(summary);
+                if (ok) {
+                  setCopiedSummary(true);
+                  setTimeout(() => setCopiedSummary(false), 2200);
+                }
+              }}
+            >
+              {copiedSummary ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Order Summary Copied!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Order Summary
+                </>
+              )}
+            </Button>
+
+            <a
+              href={facebookUrl?.trim() || DEFAULT_FACEBOOK_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[#0084FF] px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#0073E6]"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Open Facebook Page
+            </a>
+
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
                 setSubmitted(null);
+                setCopiedSummary(false);
                 if (!selectedProduct) setItemRef("");
               }}
             >

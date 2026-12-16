@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Copy,
   MapPin,
   Share2,
   X,
@@ -19,7 +20,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { submitInquiry } from "@/services/inquiryService";
-import { formatContactInput, validateContactInput } from "@/lib/utils";
+import {
+  copyTextToClipboard,
+  formatContactInput,
+  formatOrderSummary,
+  validateContactInput,
+} from "@/lib/utils";
 import {
   calculateEstimatedTotal,
   formatPricePHP,
@@ -59,6 +65,7 @@ export function ProductQuickModal({
   const [activeImg, setActiveImg] = useState(0);
   const [descExpanded, setDescExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [mapMode, setMapMode] = useState<MapViewMode>(() =>
     isSlowConnection() ? "map" : "satellite"
   );
@@ -690,7 +697,7 @@ export function ProductQuickModal({
               </div>
 
               {submitted ? (
-                <div className="space-y-2 rounded-xl border border-stone-border bg-cream/85 p-4">
+                <div className="space-y-3 rounded-xl border border-stone-border bg-cream/85 p-4">
                   <div className="inline-flex items-center gap-1.5 text-forest">
                     <CheckCircle2 className="h-4 w-4" />
                     <span className="text-xs font-semibold">
@@ -708,6 +715,46 @@ export function ProductQuickModal({
                     </span>
                     .
                   </p>
+                  <div className="space-y-2 border-t border-stone-hairline pt-2.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={async () => {
+                        const summary = formatOrderSummary(submitted, product);
+                        const ok = await copyTextToClipboard(summary);
+                        if (ok) {
+                          setCopiedSummary(true);
+                          setTimeout(() => setCopiedSummary(false), 2200);
+                        }
+                      }}
+                    >
+                      {copiedSummary ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-forest" />
+                          Order Summary Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy Order Summary
+                        </>
+                      )}
+                    </Button>
+                    <a
+                      href={resolvedMessengerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-[#0084FF] px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-[#0073E6]"
+                    >
+                      <MessengerIcon className="h-4 w-4" />
+                      Open Facebook Page
+                    </a>
+                    <p className="text-[11px] text-ink-subtle">
+                      Copy your summary, then tap Open Facebook Page to paste and confirm directly.
+                    </p>
+                  </div>
                 </div>
               ) : (
                 <form

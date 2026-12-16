@@ -328,6 +328,7 @@ export function ProductDetailPage() {
         <InquiryForm
           selectedProduct={product}
           defaultType={product.listing_type}
+          facebookUrl={settings?.messenger_url}
         />
       </section>
     </div>
