@@ -63,15 +63,17 @@ function buildGoogleEmbedUrl(mapsUrl: string, mode: MapViewMode): string {
 interface FarmLocationMapProps {
   mapsUrl: string;
   mode: MapViewMode;
-  userManuallySelected: boolean;
-  onAutoFallbackToMap: (reason: string) => void;
+  userManuallySelected?: boolean;
+  onAutoFallbackToMap?: (reason: string) => void;
+  heightClassName?: string;
 }
 
 export function FarmLocationMap({
   mapsUrl,
   mode,
-  userManuallySelected,
+  userManuallySelected = false,
   onAutoFallbackToMap,
+  heightClassName = "h-[400px] sm:h-[480px] lg:h-[560px]",
 }: FarmLocationMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastSizeRef = useRef<{ w: number; h: number }>({ w: 800, h: 520 });
@@ -124,7 +126,7 @@ export function FarmLocationMap({
 
     function handleConnectionChange() {
       if (mode === "satellite" && !userManuallySelected && isSlowConnection()) {
-        onAutoFallbackToMap(
+        onAutoFallbackToMap?.(
           "Slow connection detected — switched to lighter Map view."
         );
       }
@@ -145,7 +147,7 @@ export function FarmLocationMap({
     if (mode !== "satellite" || userManuallySelected || isLoaded) return;
 
     const timer = setTimeout(() => {
-      onAutoFallbackToMap(
+      onAutoFallbackToMap?.(
         "Satellite view loaded slowly — switched to faster Map view."
       );
     }, SLOW_LOAD_TIMEOUT_MS);
@@ -156,7 +158,7 @@ export function FarmLocationMap({
   return (
     <div
       ref={containerRef}
-      className="relative h-[400px] w-full shrink-0 overflow-hidden bg-sand/60 sm:h-[480px] lg:h-[560px]"
+      className={`relative w-full shrink-0 overflow-hidden bg-sand/60 ${heightClassName}`}
     >
       {!isLoaded && (
         <div

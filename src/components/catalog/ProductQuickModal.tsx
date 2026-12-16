@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -11,6 +11,11 @@ import {
   X,
 } from "lucide-react";
 import { StatusBadge } from "@/components/catalog/StatusBadge";
+import {
+  FarmLocationMap,
+  isSlowConnection,
+  type MapViewMode,
+} from "@/components/home/FarmLocationMap";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { submitInquiry } from "@/services/inquiryService";
@@ -54,6 +59,12 @@ export function ProductQuickModal({
   const [activeImg, setActiveImg] = useState(0);
   const [descExpanded, setDescExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [mapMode, setMapMode] = useState<MapViewMode>(() =>
+    isSlowConnection() ? "map" : "satellite"
+  );
+  const handleMapFallback = useCallback(() => {
+    setMapMode("map");
+  }, []);
 
   // Direct Order / Reservation Form State
   const [buyerName, setBuyerName] = useState("");
@@ -613,43 +624,28 @@ export function ProductQuickModal({
                 </a>
               </div>
 
-              <a
-                href={resolvedMapsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="group relative flex h-24 w-full items-center justify-between overflow-hidden rounded-lg border border-stone-border bg-gradient-to-r from-[#E5EFE4] via-[#EFECE2] to-[#E6DEC8] px-4 transition-colors hover:border-forest/50"
-              >
-                {/* Subtle map contour grid lines */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-25"
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(to right, #1E4620 1px, transparent 1px), linear-gradient(to bottom, #1E4620 1px, transparent 1px)",
-                    backgroundSize: "22px 22px",
-                  }}
+              <div className="overflow-hidden rounded-lg border border-stone-border bg-card">
+                <FarmLocationMap
+                  mapsUrl={resolvedMapsUrl}
+                  mode={mapMode}
+                  onAutoFallbackToMap={handleMapFallback}
+                  heightClassName="h-[190px] sm:h-[210px]"
                 />
-                <div className="relative z-10 flex items-center gap-3">
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-forest text-cream shadow-xs">
-                    <MapPin className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <p className="text-xs font-semibold text-ink group-hover:text-forest">
-                      Densan Farm Gate Pickup
-                    </p>
-                    <p className="font-mono text-[11px] text-ink-muted">
-                      {pickupHours}
-                    </p>
+                <div className="border-t border-stone-hairline bg-card px-3.5 py-3 space-y-1">
+                  <div className="flex items-center gap-1.5 text-forest">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    <span className="font-mono text-[10px] font-medium uppercase tracking-wider">
+                      Farm Pickup · Densan Farm
+                    </span>
                   </div>
+                  <p className="font-mono text-[11px] text-ink-muted">
+                    Hours: {pickupHours}
+                  </p>
+                  <p className="text-[11px] text-ink-subtle">
+                    Local delivery: {deliveryAreas}
+                  </p>
                 </div>
-                <span className="relative z-10 rounded bg-card/90 px-2.5 py-1 font-mono text-[11px] font-medium text-forest shadow-2xs">
-                  View Pin
-                </span>
-              </a>
-
-              <p className="text-[11px] text-ink-subtle">
-                Local delivery: {deliveryAreas}
-              </p>
+              </div>
             </div>
 
             {/* 4. Seller / Farm Information */}
