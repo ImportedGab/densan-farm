@@ -43,6 +43,7 @@ export const SEED_SETTINGS: FarmSettings = {
   delivery_areas:
     "Town Proper & nearby barangays (chilled meat delivery via insulated cooler)",
   google_maps_url: "https://maps.app.goo.gl/D7pVZM43iPLyjH8y5",
+  reservation_expiry_hours: 48,
   updated_by: null,
   updated_at: "2026-12-15T00:00:00.000Z",
 };

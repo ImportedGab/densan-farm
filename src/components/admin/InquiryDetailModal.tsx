@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BookmarkCheck,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -18,10 +19,13 @@ import { copyTextToClipboard, formatOrderSummary } from "@/lib/utils";
 import {
   calculateEstimatedTotal,
   formatPricePHP,
+  getLiveLivestockAge,
+  getReservationExpiryInfo,
   shouldShowPrice,
   type Inquiry,
   type InquiryStatus,
   type Product,
+  type ProductStatus,
 } from "@/types/database";
 
 const STATUS_STEPS: InquiryStatus[] = [
@@ -57,9 +61,18 @@ interface InquiryDetailModalProps {
   inquiry: Inquiry | null;
   product?: Product;
   busy?: boolean;
+  reservationExpiryHours?: number;
+  feedbackMsg?: string | null;
+  errorMsg?: string | null;
   onClose: () => void;
   onStatusChange: (inquiry: Inquiry, nextStatus: InquiryStatus) => Promise<void>;
   onConfirmAndDeduct: (inquiry: Inquiry) => Promise<void>;
+  onLivestockStatusChange?: (
+    inquiry: Inquiry,
+    product: Product,
+    nextStatus: Extract<ProductStatus, "available" | "reserved" | "sold">
+  ) => Promise<void>;
+  onConfirmAndReserve?: (inquiry: Inquiry, product: Product) => Promise<void>;
   onEditProduct?: (product: Product) => void;
 }
 
@@ -67,9 +80,14 @@ export function InquiryDetailModal({
   inquiry,
   product,
   busy = false,
+  reservationExpiryHours = 48,
+  feedbackMsg = null,
+  errorMsg = null,
   onClose,
   onStatusChange,
   onConfirmAndDeduct,
+  onLivestockStatusChange,
+  onConfirmAndReserve,
   onEditProduct,
 }: InquiryDetailModalProps) {
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
@@ -109,6 +127,13 @@ export function InquiryDetailModal({
     Boolean(inquiry.product_id) &&
     (inquiry.inquiry_type === "meat" || product?.listing_type === "meat");
 
+  const isLinkedLivestock = Boolean(product && product.listing_type === "livestock");
+  const canConfirmAndReserve =
+    isLinkedLivestock &&
+    product !== undefined &&
+    inquiry.status !== "closed" &&
+    (inquiry.status !== "confirmed" || product.status === "available");
+
   const requestedQty = inquiry.requested_qty ?? 1;
   const estimatedTotal = calculateEstimatedTotal(product, requestedQty, {
     ignoreVisibility: true,
@@ -123,8 +148,9 @@ export function InquiryDetailModal({
     if (product.listing_type === "livestock") {
       if (product.details.breed)
         specs.push({ label: "Breed", value: String(product.details.breed) });
-      if (product.details.age)
-        specs.push({ label: "Age", value: String(product.details.age) });
+      const liveAge = getLiveLivestockAge(product);
+      if (liveAge)
+        specs.push({ label: "Age", value: liveAge });
       if (product.details.weight_kg)
         specs.push({
           label: "Est. Weight",
@@ -160,11 +186,11 @@ export function InquiryDetailModal({
       onClick={onClose}
     >
       <div
-        className="relative flex h-[95dvh] w-full max-w-[1120px] flex-col overflow-hidden rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[min(860px,90dvh)] lg:flex-row lg:rounded-xl"
+        className="relative flex h-[92dvh] max-h-[92dvh] w-full max-w-[1120px] flex-col overflow-hidden rounded-t-2xl border border-stone-border bg-card shadow-2xl lg:h-[min(860px,90dvh)] lg:flex-row lg:rounded-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* LEFT PANE: Read-Only Product Photo Stage */}
-        <div className="relative flex h-[34dvh] min-h-[220px] w-full shrink-0 flex-col bg-[#161816] lg:h-full lg:flex-1">
+        <div className="relative flex h-[24dvh] min-h-[160px] max-h-[210px] w-full shrink-0 flex-col bg-[#161816] lg:h-full lg:max-h-none lg:flex-1">
           {currentImage && (
             <img
               src={currentImage}
@@ -249,14 +275,14 @@ export function InquiryDetailModal({
 
           {/* Thumbnail Strip */}
           {images.length > 1 && (
-            <div className="relative z-10 flex items-center justify-center gap-2 overflow-x-auto px-4 pb-3.5">
+            <div className="relative z-10 hidden items-center justify-center gap-2 overflow-x-auto px-4 pb-2.5 sm:flex lg:pb-3.5">
               {images.map((src, idx) => (
                 <button
                   key={`${src}-${idx}`}
                   type="button"
                   onClick={() => setActivePhotoIndex(idx)}
                   aria-label={`View photo ${idx + 1}`}
-                  className={`h-11 w-11 shrink-0 overflow-hidden rounded-md border-2 transition-all cursor-pointer ${
+                  className={`h-9 w-9 shrink-0 overflow-hidden rounded-md border-2 transition-all cursor-pointer lg:h-11 lg:w-11 ${
                     idx === safeIdx
                       ? "border-cream opacity-100"
                       : "border-transparent opacity-55 hover:opacity-90"
@@ -276,7 +302,7 @@ export function InquiryDetailModal({
         {/* RIGHT PANE: Scrollable Read-Only Inquiry Details */}
         <div className="flex min-h-0 flex-1 flex-col bg-card lg:w-[440px] lg:max-w-[440px] lg:flex-none lg:border-l lg:border-stone-hairline">
           {/* Header */}
-          <div className="flex items-start justify-between gap-2 border-b border-stone-hairline px-5 py-4">
+          <div className="flex shrink-0 items-start justify-between gap-2 border-b border-stone-hairline px-4 py-3 sm:px-5 sm:py-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
@@ -307,7 +333,17 @@ export function InquiryDetailModal({
           </div>
 
           {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 pb-6 sm:px-5 sm:py-4 sm:pb-6 space-y-5">
+            {feedbackMsg && (
+              <p className="rounded-md border border-[#C5DBC7] bg-[#E6F0E7] px-3 py-2 text-xs font-medium text-forest">
+                {feedbackMsg}
+              </p>
+            )}
+            {errorMsg && (
+              <p className="rounded-md border border-[#EDCCA9] bg-[#FDF0E6] px-3 py-2 text-xs font-medium text-[#A8531B]">
+                {errorMsg}
+              </p>
+            )}
             {/* Buyer Contact & Message */}
             <section className="space-y-2.5">
               <h3 className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
@@ -526,6 +562,20 @@ export function InquiryDetailModal({
                 })}
               </div>
 
+              {canConfirmAndReserve && product && onConfirmAndReserve && (
+                <Button
+                  type="button"
+                  variant="terracotta"
+                  size="sm"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void onConfirmAndReserve(inquiry, product)}
+                >
+                  <BookmarkCheck className="h-4 w-4" />
+                  Confirm &amp; Mark {product.sku} Reserved
+                </Button>
+              )}
+
               {canDeductMeatStock && (
                 <Button
                   type="button"
@@ -540,10 +590,65 @@ export function InquiryDetailModal({
                 </Button>
               )}
             </section>
+
+            {/* Direct Live Animal Status Control (Available / Reserved / Sold) */}
+            {isLinkedLivestock && product && onLivestockStatusChange && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
+                    Animal Availability ({product.sku})
+                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    {(() => {
+                      const expiry = getReservationExpiryInfo(
+                        product,
+                        reservationExpiryHours
+                      );
+                      return expiry.remainingLabel ? (
+                        <span className="font-mono text-[10px] text-terracotta">
+                          {expiry.remainingLabel}
+                        </span>
+                      ) : null;
+                    })()}
+                    <StatusBadge
+                      status={product.status}
+                      listingType={product.listing_type}
+                    />
+                  </div>
+                </div>
+                <div
+                  className="grid grid-cols-3 gap-1 rounded-lg border border-stone-border bg-cream p-1"
+                  role="group"
+                  aria-label={`Update ${product.sku} availability`}
+                >
+                  {(["available", "reserved", "sold"] as const).map((st) => {
+                    const active = product.status === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void onLivestockStatusChange(inquiry, product, st)
+                        }
+                        className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+                          active
+                            ? "bg-forest text-cream shadow-xs"
+                            : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {active && <Check className="h-3 w-3" />}
+                        {st}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
 
           {/* Footer: Copy Summary + Explicit Opt-In Edit Listing + Close */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-hairline bg-card px-5 py-3.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-stone-hairline bg-card px-4 py-3 sm:px-5 sm:py-3.5">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"

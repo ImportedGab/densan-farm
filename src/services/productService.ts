@@ -1,6 +1,8 @@
 import {
   computeMeatStatus,
+  getReservationExpiryInfo,
   type Product,
+  type ProductDetails,
   type ProductFilters,
   type ProductInput,
   type ProductStatus,
@@ -10,6 +12,7 @@ import { getCurrentStaffSession } from "./authService";
 import {
   generateId,
   getMockProducts,
+  getMockSettings,
   getMockStockLogs,
   saveMockProducts,
   saveMockStockLogs,
@@ -90,13 +93,82 @@ async function insertSupabaseStockLog(params: {
   }
 }
 
+function withReservationTimestamp(
+  details: ProductDetails,
+  nextStatus: ProductStatus,
+  prevStatus?: ProductStatus
+): ProductDetails {
+  if (nextStatus === "reserved") {
+    const existing =
+      prevStatus === "reserved" &&
+      typeof details.reserved_at === "string" &&
+      details.reserved_at
+        ? details.reserved_at
+        : new Date().toISOString();
+    return { ...details, reserved_at: existing };
+  }
+  if (!("reserved_at" in details)) return details;
+  const { reserved_at: _removed, ...rest } = details;
+  return rest;
+}
+
+function expireMockReservationsIfNeeded(): Product[] {
+  const products = getMockProducts();
+  const settings = getMockSettings();
+  const expiryHours = settings.reservation_expiry_hours ?? 48;
+  if (expiryHours <= 0) return products;
+
+  let changed = false;
+  const now = new Date().toISOString();
+  const next = products.map((p) => {
+    const info = getReservationExpiryInfo(p, expiryHours);
+    if (!info.isExpired) return p;
+
+    changed = true;
+    const { reserved_at: _removed, ...restDetails } = p.details;
+    appendMockStockLog({
+      productId: p.id,
+      changedBy: null,
+      previousQty: p.stock_qty,
+      newQty: p.stock_qty,
+      previousStatus: "reserved",
+      newStatus: "available",
+      note: `Reservation auto-expired after ${expiryHours}h`,
+    });
+    return {
+      ...p,
+      status: "available" as const,
+      details: restDetails,
+      updated_at: now,
+    };
+  });
+
+  if (changed) {
+    saveMockProducts(next);
+  }
+  return next;
+}
+
+async function triggerSupabaseExpirationSweep(): Promise<void> {
+  if (!supabase) return;
+  try {
+    await supabase.rpc("release_expired_reservations");
+  } catch {
+    // Non-fatal if DB migration hasn't been applied yet
+  }
+}
+
 export async function listPublishedProducts(
   filters?: ProductFilters
 ): Promise<Product[]> {
   if (!isSupabaseConfigured || !supabase) {
-    const published = getMockProducts().filter((p) => p.is_published);
+    const published = expireMockReservationsIfNeeded().filter(
+      (p) => p.is_published
+    );
     return applyProductFilters(published, filters);
   }
+
+  await triggerSupabaseExpirationSweep();
 
   let query = supabase
     .from("products")
@@ -129,13 +201,15 @@ export async function getPublishedProductById(
 
   if (!isSupabaseConfigured || !supabase) {
     return (
-      getMockProducts().find(
+      expireMockReservationsIfNeeded().find(
         (p) =>
           p.is_published &&
           (p.id === key || p.sku.toLowerCase() === key.toLowerCase())
       ) ?? null
     );
   }
+
+  await triggerSupabaseExpirationSweep();
 
   const column = UUID_REGEX.test(key) ? "id" : "sku";
   const { data, error } = await supabase
@@ -155,8 +229,10 @@ export async function listAdminProducts(
   filters?: ProductFilters
 ): Promise<Product[]> {
   if (!isSupabaseConfigured || !supabase) {
-    return applyProductFilters(getMockProducts(), filters);
+    return applyProductFilters(expireMockReservationsIfNeeded(), filters);
   }
+
+  await triggerSupabaseExpirationSweep();
 
   let query = supabase
     .from("products")
@@ -211,7 +287,17 @@ export async function saveProduct(
       const idx = products.findIndex((p) => p.id === existingId);
       if (idx === -1) throw new Error("Product not found.");
       const prev = products[idx];
-      const updated: Product = { ...prev, ...payload, updated_at: now };
+      const nextDetails = withReservationTimestamp(
+        payload.details,
+        nextStatus,
+        prev.status
+      );
+      const updated: Product = {
+        ...prev,
+        ...payload,
+        details: nextDetails,
+        updated_at: now,
+      };
       products[idx] = updated;
       saveMockProducts(products);
 
@@ -231,6 +317,7 @@ export async function saveProduct(
 
     const created: Product = {
       ...payload,
+      details: withReservationTimestamp(payload.details, nextStatus),
       id: generateId(),
       created_at: now,
       updated_at: now,
@@ -260,9 +347,15 @@ export async function saveProduct(
       throw new Error(fetchError?.message ?? "Product not found.");
     }
 
+    const nextDetails = withReservationTimestamp(
+      payload.details,
+      nextStatus,
+      prev.status as ProductStatus
+    );
+
     const { data, error } = await supabase
       .from("products")
-      .update(payload)
+      .update({ ...payload, details: nextDetails })
       .eq("id", existingId)
       .select("*")
       .single();
@@ -291,7 +384,10 @@ export async function saveProduct(
 
   const { data, error } = await supabase
     .from("products")
-    .insert(payload)
+    .insert({
+      ...payload,
+      details: withReservationTimestamp(payload.details, nextStatus),
+    })
     .select("*")
     .single();
 
@@ -325,9 +421,15 @@ export async function updateLivestockStatus(
     const idx = products.findIndex((p) => p.id === productId);
     if (idx === -1) throw new Error("Product not found.");
     const prev = products[idx];
+    const nextDetails = withReservationTimestamp(
+      prev.details,
+      status,
+      prev.status
+    );
     const updated: Product = {
       ...prev,
       status,
+      details: nextDetails,
       updated_by: staffId,
       updated_at: new Date().toISOString(),
     };
@@ -348,16 +450,22 @@ export async function updateLivestockStatus(
 
   const { data: prev, error: fetchError } = await supabase
     .from("products")
-    .select("stock_qty, status")
+    .select("stock_qty, status, details")
     .eq("id", productId)
     .single();
   if (fetchError || !prev) {
     throw new Error(fetchError?.message ?? "Product not found.");
   }
 
+  const nextDetails = withReservationTimestamp(
+    (prev.details as ProductDetails) ?? {},
+    status,
+    prev.status as ProductStatus
+  );
+
   const { data, error } = await supabase
     .from("products")
-    .update({ status, updated_by: staffId })
+    .update({ status, details: nextDetails, updated_by: staffId })
     .eq("id", productId)
     .select("*")
     .single();

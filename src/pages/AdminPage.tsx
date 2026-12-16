@@ -16,6 +16,7 @@ import {
 } from "@/services/authService";
 import { listInquiries } from "@/services/inquiryService";
 import { listAdminProducts } from "@/services/productService";
+import { getFarmSettings } from "@/services/settingsService";
 import type { Inquiry, Product, StaffSession } from "@/types/database";
 
 const TABS = [
@@ -34,6 +35,7 @@ export function AdminPage() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
+  const [reservationExpiryHours, setReservationExpiryHours] = useState(48);
   const [loadingData, setLoadingData] = useState(true);
   const [editingInquiryProduct, setEditingInquiryProduct] =
     useState<Product | null>(null);
@@ -42,12 +44,14 @@ export function AdminPage() {
   const loadDashboardData = useCallback(async () => {
     setLoadingData(true);
     try {
-      const [prodList, inqList] = await Promise.all([
+      const [prodList, inqList, farmSettings] = await Promise.all([
         listAdminProducts(),
         listInquiries(),
+        getFarmSettings(),
       ]);
       setProducts(prodList);
       setInquiries(inqList);
+      setReservationExpiryHours(farmSettings.reservation_expiry_hours ?? 48);
     } finally {
       setLoadingData(false);
     }
@@ -111,10 +115,23 @@ export function AdminPage() {
       {/* Sticky Mobile-First Admin Header */}
       <header className="sticky top-0 z-30 border-b border-stone-hairline bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 sm:gap-3">
             <span className="font-serif text-lg font-semibold text-forest truncate">
               Densan Admin
             </span>
+            <span
+              aria-hidden="true"
+              className="h-5 w-px bg-stone-border shrink-0 sm:h-6"
+            />
+            <picture className="shrink-0">
+              <source srcSet="/densan-emblem.webp" type="image/webp" />
+              <img
+                src="/densan-emblem.png"
+                alt="Densan Farm emblem"
+                decoding="async"
+                className="h-8 w-auto object-contain sm:h-9"
+              />
+            </picture>
             {isDemoAuthMode && (
               <span className="rounded bg-sand px-2 py-0.5 font-mono text-[10px] uppercase text-terracotta shrink-0">
                 Demo Mode
@@ -181,6 +198,7 @@ export function AdminPage() {
           <AdminProductsTab
             products={products}
             loading={loadingData}
+            reservationExpiryHours={reservationExpiryHours}
             onProductCreated={(created) =>
               setProducts((prev) => [created, ...prev])
             }
@@ -200,9 +218,15 @@ export function AdminPage() {
             inquiries={inquiries}
             products={products}
             loading={loadingData}
+            reservationExpiryHours={reservationExpiryHours}
             onInquiryUpdated={(updated) =>
               setInquiries((prev) =>
                 prev.map((i) => (i.id === updated.id ? updated : i))
+              )
+            }
+            onProductUpdated={(updated) =>
+              setProducts((prev) =>
+                prev.map((p) => (p.id === updated.id ? updated : p))
               )
             }
             onEditProduct={setEditingInquiryProduct}
@@ -210,7 +234,13 @@ export function AdminPage() {
           />
         )}
 
-        {activeTab === "settings" && <AdminSettingsTab />}
+        {activeTab === "settings" && (
+          <AdminSettingsTab
+            onSettingsUpdated={(updated) =>
+              setReservationExpiryHours(updated.reservation_expiry_hours ?? 48)
+            }
+          />
+        )}
 
         <ProductFormModal
           open={editingInquiryProduct !== null}

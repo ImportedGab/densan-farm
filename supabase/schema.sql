@@ -110,6 +110,9 @@ CREATE TABLE IF NOT EXISTS public.farm_settings (
   pickup_hours text NOT NULL DEFAULT '',
   delivery_areas text NOT NULL DEFAULT '',
   google_maps_url text NOT NULL DEFAULT '',
+  reservation_expiry_hours integer NOT NULL DEFAULT 48 CHECK (
+    reservation_expiry_hours >= 0 AND reservation_expiry_hours <= 720
+  ),
   updated_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -526,6 +529,69 @@ BEGIN
   );
 END;
 $$;
+
+-- Automatically release reserved livestock that have exceeded reservation_expiry_hours.
+-- Safe to call from both public catalog reads and /admin reads.
+CREATE OR REPLACE FUNCTION public.release_expired_reservations()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_expiry_hours integer := 48;
+  v_rec record;
+  v_released_count integer := 0;
+BEGIN
+  SELECT coalesce(reservation_expiry_hours, 48)
+    INTO v_expiry_hours
+    FROM public.farm_settings
+   WHERE id = 1;
+
+  IF v_expiry_hours IS NULL OR v_expiry_hours <= 0 THEN
+    RETURN 0;
+  END IF;
+
+  FOR v_rec IN
+    SELECT id, stock_qty, status, details
+      FROM public.products
+     WHERE listing_type = 'livestock'
+       AND status = 'reserved'
+       AND coalesce(
+             CASE
+               WHEN (details->>'reserved_at') ~ '^\d{4}-\d{2}-\d{2}'
+               THEN (details->>'reserved_at')::timestamptz
+               ELSE NULL
+             END,
+             updated_at
+           ) <= now() - make_interval(hours => v_expiry_hours)
+  LOOP
+    UPDATE public.products
+       SET status = 'available',
+           details = coalesce(v_rec.details, '{}'::jsonb) - 'reserved_at'
+     WHERE id = v_rec.id;
+
+    INSERT INTO public.stock_logs (
+      product_id, changed_by, previous_qty, new_qty, previous_status, new_status, note
+    )
+    VALUES (
+      v_rec.id,
+      NULL,
+      v_rec.stock_qty,
+      v_rec.stock_qty,
+      'reserved',
+      'available',
+      format('Reservation auto-expired after %sh', v_expiry_hours)
+    );
+
+    v_released_count := v_released_count + 1;
+  END LOOP;
+
+  RETURN v_released_count;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.release_expired_reservations() TO anon, authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 6. STORAGE BUCKET & POLICIES: product-photos

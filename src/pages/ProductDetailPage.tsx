@@ -9,6 +9,7 @@ import { getPublishedProductById } from "@/services/productService";
 import { getFarmSettings } from "@/services/settingsService";
 import {
   formatPricePHP,
+  getLiveLivestockAge,
   shouldShowPrice,
   type FarmSettings,
   type Product,
@@ -224,7 +225,7 @@ export function ProductDetailPage() {
                   </p>
                   <p className="mt-0.5 font-mono text-xs font-medium text-ink">
                     {[
-                      product.details.age,
+                      getLiveLivestockAge(product),
                       product.details.weight_kg
                         ? `~${product.details.weight_kg} kg`
                         : null,

@@ -12,7 +12,8 @@ INSERT INTO public.farm_settings (
   email,
   pickup_hours,
   delivery_areas,
-  google_maps_url
+  google_maps_url,
+  reservation_expiry_hours
 )
 VALUES (
   1,
@@ -22,9 +23,11 @@ VALUES (
   'densanlivestockfarm@yahoo.com',
   'Monday – Sunday, 7:00 AM – 5:00 PM',
   'Town Proper & nearby barangays (chilled meat delivery via insulated cooler)',
-  'https://maps.app.goo.gl/D7pVZM43iPLyjH8y5'
+  'https://maps.app.goo.gl/D7pVZM43iPLyjH8y5',
+  48
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+  reservation_expiry_hours = EXCLUDED.reservation_expiry_hours;
 
 INSERT INTO public.products (
   sku,
@@ -126,7 +129,16 @@ VALUES
     1,
     'reserved',
     true,
-    '{"breed": "Boer × Anglo-Nubian", "age": "11 mos", "weight_kg": 44, "vaccines": "Dewormed & Vitamin ADE"}'::jsonb,
+    jsonb_build_object(
+      'breed', 'Boer × Anglo-Nubian',
+      'age', '11 mos',
+      'age_value', 11,
+      'age_unit', 'months',
+      'age_recorded_at', now(),
+      'reserved_at', now(),
+      'weight_kg', 44,
+      'vaccines', 'Dewormed & Vitamin ADE'
+    ),
     ARRAY[
       'https://images.unsplash.com/photo-1789568682051-88ca5ba673a3?auto=format&fit=crop&w=900&q=80',
       'https://images.unsplash.com/photo-1788328248955-e7362f7c8bf9?auto=format&fit=crop&w=900&q=80'

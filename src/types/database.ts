@@ -12,9 +12,15 @@ export type InquiryType = "livestock" | "meat" | "general";
 export type FulfillmentMethod = "pickup" | "delivery";
 export type InquiryStatus = "new" | "contacted" | "confirmed" | "closed";
 
+export type AgeUnit = "days" | "weeks" | "months" | "years";
+
 export interface LivestockDetails {
   breed?: string;
   age?: string;
+  age_value?: number;
+  age_unit?: AgeUnit;
+  age_recorded_at?: string;
+  reserved_at?: string;
   weight_kg?: number;
   vaccines?: string;
   [key: string]: unknown;
@@ -95,6 +101,8 @@ export interface FarmSettings {
   pickup_hours: string;
   delivery_areas: string;
   google_maps_url: string;
+  /** Hours before a Reserved livestock item auto-returns to Available (0 = never expire). */
+  reservation_expiry_hours: number;
   updated_by: string | null;
   updated_at: string;
 }
@@ -207,4 +215,192 @@ export function calculateEstimatedTotal(
   const safeQty = qty ?? 0;
   if (!Number.isFinite(safeQty) || safeQty <= 0) return null;
   return product.price * safeQty;
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const WEEKS_PER_MONTH = 4.345;
+const WEEKS_PER_YEAR = 52.143;
+
+export function parseAgeText(
+  raw: string
+): { value: number; unit: AgeUnit } | null {
+  const match = raw
+    .trim()
+    .match(/^(\d+(?:\.\d+)?)\s*(days?|d|weeks?|wks?|w|months?|mos?|m|years?|yrs?|y)?/i);
+  if (!match) return null;
+
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value < 0) return null;
+
+  const unitToken = (match[2] ?? "mos").toLowerCase();
+  let unit: AgeUnit = "months";
+  if (unitToken.startsWith("d")) unit = "days";
+  else if (unitToken.startsWith("w")) unit = "weeks";
+  else if (unitToken.startsWith("y")) unit = "years";
+
+  return { value, unit };
+}
+
+export function formatAgeInput(value: number, unit: AgeUnit): string {
+  const cleanVal = Math.round(value * 10) / 10;
+  const singular = cleanVal === 1;
+  switch (unit) {
+    case "days":
+      return `${cleanVal} ${singular ? "day" : "days"}`;
+    case "weeks":
+      return `${cleanVal} ${singular ? "wk" : "wks"}`;
+    case "months":
+      return `${cleanVal} ${singular ? "mo" : "mos"}`;
+    case "years":
+      return `${cleanVal} ${singular ? "yr" : "yrs"}`;
+  }
+}
+
+/**
+ * Computes livestock age automatically incremented every 7 days from
+ * `details.age_recorded_at` (or `product.created_at` fallback).
+ * Freezes once marked `sold` using `updated_at`.
+ */
+export function getLiveLivestockAge(
+  product: Pick<
+    Product,
+    "listing_type" | "details" | "created_at" | "updated_at" | "status"
+  >
+): string | null {
+  if (product.listing_type !== "livestock") return null;
+
+  const rawAge = product.details.age ? String(product.details.age).trim() : "";
+  const storedValue =
+    typeof product.details.age_value === "number" &&
+    Number.isFinite(product.details.age_value)
+      ? product.details.age_value
+      : null;
+  const storedUnit = product.details.age_unit;
+
+  const parsed =
+    storedValue !== null && storedUnit
+      ? { value: storedValue, unit: storedUnit }
+      : rawAge
+        ? parseAgeText(rawAge)
+        : null;
+
+  if (!parsed) {
+    return rawAge || null;
+  }
+
+  const anchorStr =
+    typeof product.details.age_recorded_at === "string" &&
+    product.details.age_recorded_at
+      ? product.details.age_recorded_at
+      : product.created_at;
+
+  const anchorMs = Date.parse(anchorStr);
+  const endMs =
+    product.status === "sold"
+      ? Date.parse(product.updated_at || "") || Date.now()
+      : Date.now();
+
+  if (!Number.isFinite(anchorMs) || endMs <= anchorMs) {
+    return formatAgeInput(parsed.value, parsed.unit);
+  }
+
+  const elapsedWeeks = Math.floor((endMs - anchorMs) / WEEK_MS);
+  if (elapsedWeeks <= 0) {
+    return formatAgeInput(parsed.value, parsed.unit);
+  }
+
+  if (parsed.unit === "days") {
+    const totalDays = Math.round(parsed.value + elapsedWeeks * 7);
+    return `${totalDays} ${totalDays === 1 ? "day" : "days"}`;
+  }
+
+  if (parsed.unit === "weeks") {
+    const totalWeeks = Math.round((parsed.value + elapsedWeeks) * 10) / 10;
+    return `${totalWeeks} ${totalWeeks === 1 ? "wk" : "wks"}`;
+  }
+
+  if (parsed.unit === "months") {
+    const totalWeeks = parsed.value * WEEKS_PER_MONTH + elapsedWeeks;
+    const wholeMonths = Math.floor(totalWeeks / WEEKS_PER_MONTH);
+    const remWeeks = Math.floor(totalWeeks - wholeMonths * WEEKS_PER_MONTH);
+    const monthPart = `${wholeMonths} ${wholeMonths === 1 ? "mo" : "mos"}`;
+    return remWeeks > 0
+      ? `${monthPart} ${remWeeks} ${remWeeks === 1 ? "wk" : "wks"}`
+      : monthPart;
+  }
+
+  // years
+  const totalWeeks = parsed.value * WEEKS_PER_YEAR + elapsedWeeks;
+  const wholeYears = Math.floor(totalWeeks / WEEKS_PER_YEAR);
+  const remAfterYears = totalWeeks - wholeYears * WEEKS_PER_YEAR;
+  const remMonths = Math.floor(remAfterYears / WEEKS_PER_MONTH);
+  const remWeeks = Math.floor(remAfterYears - remMonths * WEEKS_PER_MONTH);
+
+  const parts = [`${wholeYears} ${wholeYears === 1 ? "yr" : "yrs"}`];
+  if (remMonths > 0) parts.push(`${remMonths} ${remMonths === 1 ? "mo" : "mos"}`);
+  else if (remWeeks > 0) parts.push(`${remWeeks} ${remWeeks === 1 ? "wk" : "wks"}`);
+
+  return parts.join(" ");
+}
+
+export interface ReservationExpiryInfo {
+  isExpired: boolean;
+  expiresAtIso: string | null;
+  remainingLabel: string | null;
+}
+
+/**
+ * Evaluates whether a `reserved` livestock item has exceeded `expiryHours`.
+ * `expiryHours <= 0` means manual-only (never auto-expires).
+ */
+export function getReservationExpiryInfo(
+  product: Pick<Product, "listing_type" | "status" | "details" | "updated_at">,
+  expiryHours: number
+): ReservationExpiryInfo {
+  if (product.listing_type !== "livestock" || product.status !== "reserved") {
+    return { isExpired: false, expiresAtIso: null, remainingLabel: null };
+  }
+  if (!Number.isFinite(expiryHours) || expiryHours <= 0) {
+    return { isExpired: false, expiresAtIso: null, remainingLabel: null };
+  }
+
+  const anchorStr =
+    typeof product.details.reserved_at === "string" && product.details.reserved_at
+      ? product.details.reserved_at
+      : product.updated_at;
+  const anchorMs = Date.parse(anchorStr);
+  if (!Number.isFinite(anchorMs)) {
+    return { isExpired: false, expiresAtIso: null, remainingLabel: null };
+  }
+
+  const expiresAtMs = anchorMs + expiryHours * 3600_000;
+  const remainingMs = expiresAtMs - Date.now();
+  if (remainingMs <= 0) {
+    return {
+      isExpired: true,
+      expiresAtIso: new Date(expiresAtMs).toISOString(),
+      remainingLabel: "Expired",
+    };
+  }
+
+  const totalMins = Math.ceil(remainingMs / 60_000);
+  let remainingLabel: string;
+  if (totalMins < 60) {
+    remainingLabel = `${totalMins}m left`;
+  } else {
+    const totalHours = Math.ceil(remainingMs / 3600_000);
+    if (totalHours < 24) {
+      remainingLabel = `${totalHours}h left`;
+    } else {
+      const days = Math.floor(totalHours / 24);
+      const hrs = totalHours % 24;
+      remainingLabel = hrs > 0 ? `${days}d ${hrs}h left` : `${days}d left`;
+    }
+  }
+
+  return {
+    isExpired: false,
+    expiresAtIso: new Date(expiresAtMs).toISOString(),
+    remainingLabel,
+  };
 }

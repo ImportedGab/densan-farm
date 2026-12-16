@@ -5,7 +5,11 @@ import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
 export async function getFarmSettings(): Promise<FarmSettings> {
   if (!isSupabaseConfigured || !supabase) {
-    return getMockSettings();
+    const mock = getMockSettings();
+    return {
+      ...mock,
+      reservation_expiry_hours: mock.reservation_expiry_hours ?? 48,
+    };
   }
 
   const { data, error } = await supabase
@@ -18,7 +22,16 @@ export async function getFarmSettings(): Promise<FarmSettings> {
     throw new Error(`Failed to load farm settings: ${error.message}`);
   }
 
-  return (data as FarmSettings | null) ?? getMockSettings();
+  if (!data) return getMockSettings();
+  const row = data as Partial<FarmSettings>;
+  return {
+    ...getMockSettings(),
+    ...row,
+    reservation_expiry_hours:
+      typeof row.reservation_expiry_hours === "number"
+        ? row.reservation_expiry_hours
+        : 48,
+  };
 }
 
 export async function updateFarmSettings(
@@ -26,6 +39,11 @@ export async function updateFarmSettings(
 ): Promise<FarmSettings> {
   const session = await getCurrentStaffSession();
   const staffId = session?.user.id ?? null;
+
+  const cleanExpiry = Math.max(
+    0,
+    Math.min(720, Math.round(Number(input.reservation_expiry_hours) || 0))
+  );
 
   const payload = {
     phone: input.phone.trim(),
@@ -35,6 +53,7 @@ export async function updateFarmSettings(
     pickup_hours: input.pickup_hours.trim(),
     delivery_areas: input.delivery_areas.trim(),
     google_maps_url: input.google_maps_url.trim(),
+    reservation_expiry_hours: cleanExpiry,
     updated_by: staffId,
   };
 

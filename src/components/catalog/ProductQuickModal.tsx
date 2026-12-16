@@ -29,6 +29,7 @@ import {
 import {
   calculateEstimatedTotal,
   formatPricePHP,
+  getLiveLivestockAge,
   shouldShowPrice,
   type FarmSettings,
   type FulfillmentMethod,
@@ -198,6 +199,7 @@ export function ProductQuickModal({
 
   const showPrice = shouldShowPrice(product);
   const isUnavailable = product.status === "sold" || product.status === "sold_out";
+  const isReserved = product.status === "reserved";
 
   const resolvedMessengerUrl =
     settings?.messenger_url?.trim() ||
@@ -213,6 +215,8 @@ export function ProductQuickModal({
     ? product.status === "sold"
       ? "Sold"
       : "Sold Out"
+    : isReserved
+    ? "Send Backup Inquiry"
     : !showPrice
     ? "Send Price Inquiry"
     : product.listing_type === "meat"
@@ -227,8 +231,8 @@ export function ProductQuickModal({
           ...(product.details.breed
             ? [{ label: "Breed", value: String(product.details.breed) }]
             : []),
-          ...(product.details.age
-            ? [{ label: "Age", value: String(product.details.age) }]
+          ...(getLiveLivestockAge(product)
+            ? [{ label: "Age", value: getLiveLivestockAge(product)! }]
             : []),
           ...(product.details.weight_kg
             ? [{ label: "Est. Weight", value: `~${product.details.weight_kg} kg` }]
@@ -687,6 +691,8 @@ export function ProductQuickModal({
                 <h3 className="font-serif text-base font-semibold text-ink">
                   {isUnavailable
                     ? "Listing Closed"
+                    : isReserved
+                    ? "Currently Reserved — Backup Inquiry"
                     : !showPrice
                     ? "Request Farm Price"
                     : product.listing_type === "meat"
@@ -695,7 +701,9 @@ export function ProductQuickModal({
                 </h3>
                 {!isUnavailable && (
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    No Messenger needed — leave your details and we&apos;ll confirm directly.
+                    {isReserved
+                      ? "Someone has an active reservation on this animal. Leave your details to be contacted first if it becomes available again."
+                      : "No Messenger needed — leave your details and we'll confirm directly."}
                   </p>
                 )}
               </div>

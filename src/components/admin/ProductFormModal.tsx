@@ -24,6 +24,10 @@ import { compressProductImage } from "@/lib/imageCompression";
 import { saveProduct, uploadProductPhoto } from "@/services/productService";
 import {
   computeMeatStatus,
+  formatAgeInput,
+  getLiveLivestockAge,
+  parseAgeText,
+  type AgeUnit,
   type ListingType,
   type Product,
   type ProductStatus,
@@ -34,6 +38,12 @@ const LIVESTOCK_CATEGORIES = ["Cattle", "Hogs", "Goats", "Poultry"] as const;
 const MEAT_CATEGORIES = ["Beef", "Pork", "Goat", "Poultry"] as const;
 const LIVESTOCK_UNITS = ["head", "batch"] as const;
 const MEAT_UNITS = ["kg", "pack"] as const;
+const AGE_UNIT_PRESETS: Array<{ value: AgeUnit; label: string }> = [
+  { value: "days", label: "day(s)" },
+  { value: "weeks", label: "week(s)" },
+  { value: "months", label: "month(s)" },
+  { value: "years", label: "year(s)" },
+];
 
 interface ProductFormModalProps {
   open: boolean;
@@ -98,6 +108,7 @@ export function ProductFormModal({
   // Livestock details
   const [breed, setBreed] = useState("");
   const [age, setAge] = useState("");
+  const [ageUnit, setAgeUnit] = useState<AgeUnit>("months");
   const [weightKg, setWeightKg] = useState("");
   const [vaccines, setVaccines] = useState("");
 
@@ -157,7 +168,20 @@ export function ProductFormModal({
           ? existingProduct.status
           : "available";
       const nextBreed = String(existingProduct.details.breed ?? "");
-      const nextAge = String(existingProduct.details.age ?? "");
+      const parsedExistingAge =
+        typeof existingProduct.details.age_value === "number" &&
+        existingProduct.details.age_unit
+          ? {
+              value: existingProduct.details.age_value,
+              unit: existingProduct.details.age_unit,
+            }
+          : existingProduct.details.age
+            ? parseAgeText(String(existingProduct.details.age))
+            : null;
+      const nextAge = parsedExistingAge
+        ? String(parsedExistingAge.value)
+        : String(existingProduct.details.age ?? "");
+      const nextAgeUnit: AgeUnit = parsedExistingAge?.unit ?? "months";
       const nextWeightKg = existingProduct.details.weight_kg
         ? String(existingProduct.details.weight_kg)
         : "";
@@ -185,6 +209,7 @@ export function ProductFormModal({
       setIsPublished(existingProduct.is_published);
       setBreed(nextBreed);
       setAge(nextAge);
+      setAgeUnit(nextAgeUnit);
       setWeightKg(nextWeightKg);
       setVaccines(nextVaccines);
       setCutType(nextCutType);
@@ -208,6 +233,7 @@ export function ProductFormModal({
         isPublished: existingProduct.is_published,
         breed: nextBreed,
         age: nextAge,
+        ageUnit: nextAgeUnit,
         weightKg: nextWeightKg,
         vaccines: nextVaccines,
         cutType: nextCutType,
@@ -233,6 +259,7 @@ export function ProductFormModal({
       setIsPublished(true);
       setBreed("");
       setAge("");
+      setAgeUnit("months");
       setWeightKg("");
       setVaccines("");
       setCutType("");
@@ -256,6 +283,7 @@ export function ProductFormModal({
         isPublished: true,
         breed: "",
         age: "",
+        ageUnit: "months",
         weightKg: "",
         vaccines: "",
         cutType: "",
@@ -289,6 +317,7 @@ export function ProductFormModal({
       isPublished,
       breed,
       age,
+      ageUnit,
       weightKg,
       vaccines,
       cutType,
@@ -313,6 +342,7 @@ export function ProductFormModal({
     isPublished,
     breed,
     age,
+    ageUnit,
     weightKg,
     vaccines,
     cutType,
@@ -504,11 +534,45 @@ export function ProductFormModal({
     const parsedQty = Math.max(0, Number(stockQty) || 0);
     const parsedThreshold = Math.max(0, Number(lowStockThreshold) || 0);
 
+    const parsedAgeNum = Number(age.trim());
+    const hasNumericAge = age.trim() !== "" && Number.isFinite(parsedAgeNum) && parsedAgeNum >= 0;
+    const prevAgeParsed =
+      existingProduct?.details.age_value !== undefined && existingProduct.details.age_unit
+        ? {
+            value: existingProduct.details.age_value,
+            unit: existingProduct.details.age_unit,
+          }
+        : existingProduct?.details.age
+          ? parseAgeText(String(existingProduct.details.age))
+          : null;
+    const ageUnchanged =
+      Boolean(existingProduct) &&
+      hasNumericAge &&
+      prevAgeParsed !== null &&
+      prevAgeParsed.value === parsedAgeNum &&
+      prevAgeParsed.unit === ageUnit;
+
+    const ageRecordedAt = ageUnchanged
+      ? (typeof existingProduct?.details.age_recorded_at === "string" &&
+          existingProduct.details.age_recorded_at) ||
+        existingProduct?.created_at ||
+        new Date().toISOString()
+      : new Date().toISOString();
+
     const details =
       listingType === "livestock"
         ? {
             ...(breed.trim() ? { breed: breed.trim() } : {}),
-            ...(age.trim() ? { age: age.trim() } : {}),
+            ...(hasNumericAge
+              ? {
+                  age: formatAgeInput(parsedAgeNum, ageUnit),
+                  age_value: parsedAgeNum,
+                  age_unit: ageUnit,
+                  age_recorded_at: ageRecordedAt,
+                }
+              : age.trim()
+                ? { age: age.trim(), age_recorded_at: ageRecordedAt }
+                : {}),
             ...(weightKg.trim() && Number(weightKg) > 0
               ? { weight_kg: Number(weightKg) }
               : {}),
@@ -1121,15 +1185,38 @@ export function ProductFormModal({
                       htmlFor="spec-age"
                       className="block text-xs font-medium text-ink-muted"
                     >
-                      Age
+                      Age <span className="font-normal text-ink-subtle">(auto +1 wk/wk)</span>
                     </label>
-                    <Input
-                      id="spec-age"
-                      value={age}
-                      onChange={(e) => setAge(e.target.value)}
-                      placeholder="14 mos"
-                      className="mt-1"
-                    />
+                    <div className="mt-1 flex gap-1.5">
+                      <Input
+                        id="spec-age"
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={age}
+                        onChange={(e) => setAge(e.target.value)}
+                        placeholder="14"
+                        className="w-20 shrink-0 font-mono"
+                      />
+                      <select
+                        aria-label="Age unit preset"
+                        value={ageUnit}
+                        onChange={(e) => setAgeUnit(e.target.value as AgeUnit)}
+                        className="h-9 min-w-0 flex-1 rounded-md border border-stone-border bg-card px-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 cursor-pointer"
+                      >
+                        {AGE_UNIT_PRESETS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {existingProduct &&
+                      getLiveLivestockAge(existingProduct) && (
+                        <p className="mt-1 font-mono text-[10px] text-forest">
+                          Live age: {getLiveLivestockAge(existingProduct)}
+                        </p>
+                      )}
                   </div>
                   <div>
                     <label

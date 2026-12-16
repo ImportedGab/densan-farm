@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   formatPricePHP,
+  getLiveLivestockAge,
   shouldShowPrice,
   type Product,
 } from "@/types/database";
@@ -17,9 +18,9 @@ function getConciseSpecLine(product: Product): string {
   const parts: string[] = [];
 
   if (product.listing_type === "livestock") {
-    if (product.details.age) parts.push(String(product.details.age));
+    const liveAge = getLiveLivestockAge(product);
+    if (liveAge) parts.push(liveAge);
     if (product.details.weight_kg) parts.push(`~${product.details.weight_kg} kg`);
-    if (product.details.vaccines) parts.push("Vaccinated");
     if (parts.length === 0 && product.details.breed) {
       parts.push(String(product.details.breed));
     }
@@ -45,10 +46,13 @@ export function ProductCard({
   const isUnavailable = product.status === "sold" || product.status === "sold_out";
   const specLine = getConciseSpecLine(product);
 
+  const isReserved = product.status === "reserved";
   const ctaLabel = isUnavailable
     ? product.status === "sold"
       ? "Sold"
       : "Sold Out"
+    : isReserved
+    ? "Inquire"
     : !showPrice
     ? "Inquire for Price"
     : product.listing_type === "meat"
@@ -157,7 +161,7 @@ export function ProductCard({
               size="sm"
               className="w-full sm:w-auto"
               variant={
-                isUnavailable
+                isUnavailable || isReserved
                   ? "secondary"
                   : product.listing_type === "meat"
                   ? "terracotta"

@@ -28,6 +28,7 @@ import {
 import {
   calculateEstimatedTotal,
   formatPricePHP,
+  getReservationExpiryInfo,
   shouldShowPrice,
   type ListingType,
   type Product,
@@ -37,6 +38,7 @@ import {
 interface AdminProductsTabProps {
   products: Product[];
   loading: boolean;
+  reservationExpiryHours?: number;
   onProductUpdated: (updated: Product) => void;
   onProductCreated: (created: Product) => void;
   onProductDeleted: (productId: string) => void;
@@ -47,13 +49,14 @@ const PAGE_SIZE = 10;
 export function AdminProductsTab({
   products,
   loading,
+  reservationExpiryHours = 48,
   onProductUpdated,
   onProductCreated,
   onProductDeleted,
 }: AdminProductsTabProps) {
   const [filterType, setFilterType] = useState<"all" | ListingType>("all");
   const [search, setSearch] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("grid");
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -430,6 +433,10 @@ export function AdminProductsTab({
               const isBusy = busyId === product.id;
               const isHidden = !product.is_published;
               const showPrice = shouldShowPrice(product);
+              const expiryInfo = getReservationExpiryInfo(
+                product,
+                reservationExpiryHours
+              );
 
               return (
                 <Card
@@ -473,6 +480,14 @@ export function AdminProductsTab({
                         listingType={product.listing_type}
                         className={isHidden ? "grayscale opacity-50" : ""}
                       />
+                      {expiryInfo.remainingLabel && (
+                        <Badge
+                          variant="outline"
+                          className="bg-card/90 font-mono text-[10px] text-terracotta"
+                        >
+                          {expiryInfo.remainingLabel}
+                        </Badge>
+                      )}
                       {isHidden && (
                         <Badge
                           variant="sold"
@@ -671,6 +686,10 @@ export function AdminProductsTab({
             const isBusy = busyId === product.id;
             const isHidden = !product.is_published;
             const showPrice = shouldShowPrice(product);
+            const expiryInfo = getReservationExpiryInfo(
+              product,
+              reservationExpiryHours
+            );
 
             return (
               <Card
@@ -722,6 +741,14 @@ export function AdminProductsTab({
                           listingType={product.listing_type}
                           className={isHidden ? "grayscale opacity-45" : ""}
                         />
+                        {expiryInfo.remainingLabel && (
+                          <Badge
+                            variant="outline"
+                            className="font-mono text-[10px] text-terracotta"
+                          >
+                            {expiryInfo.remainingLabel}
+                          </Badge>
+                        )}
                         {isHidden && (
                           <Badge
                             variant="sold"

@@ -4,8 +4,21 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { getFarmSettings, updateFarmSettings } from "@/services/settingsService";
+import type { FarmSettings } from "@/types/database";
 
-export function AdminSettingsTab() {
+const EXPIRY_PRESETS = [
+  { label: "Never expire (Manual only)", hours: 0 },
+  { label: "24 hours (1 day)", hours: 24 },
+  { label: "48 hours (2 days · Recommended)", hours: 48 },
+  { label: "72 hours (3 days)", hours: 72 },
+  { label: "7 days (168 hours)", hours: 168 },
+] as const;
+
+interface AdminSettingsTabProps {
+  onSettingsUpdated?: (updated: FarmSettings) => void;
+}
+
+export function AdminSettingsTab({ onSettingsUpdated }: AdminSettingsTabProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -18,6 +31,7 @@ export function AdminSettingsTab() {
   const [pickupHours, setPickupHours] = useState("");
   const [deliveryAreas, setDeliveryAreas] = useState("");
   const [googleMapsUrl, setGoogleMapsUrl] = useState("");
+  const [reservationExpiryHours, setReservationExpiryHours] = useState("48");
 
   useEffect(() => {
     let active = true;
@@ -31,6 +45,7 @@ export function AdminSettingsTab() {
         setPickupHours(s.pickup_hours);
         setDeliveryAreas(s.delivery_areas);
         setGoogleMapsUrl(s.google_maps_url);
+        setReservationExpiryHours(String(s.reservation_expiry_hours ?? 48));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -47,7 +62,11 @@ export function AdminSettingsTab() {
     setErrorMsg(null);
 
     try {
-      await updateFarmSettings({
+      const parsedExpiry = Math.max(
+        0,
+        Math.min(720, Math.round(Number(reservationExpiryHours) || 0))
+      );
+      const updated = await updateFarmSettings({
         phone,
         viber,
         messenger_url: messengerUrl,
@@ -55,7 +74,10 @@ export function AdminSettingsTab() {
         pickup_hours: pickupHours,
         delivery_areas: deliveryAreas,
         google_maps_url: googleMapsUrl,
+        reservation_expiry_hours: parsedExpiry,
       });
+      setReservationExpiryHours(String(updated.reservation_expiry_hours));
+      onSettingsUpdated?.(updated);
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
@@ -197,6 +219,71 @@ export function AdminSettingsTab() {
               placeholder="Town Proper & nearby barangays"
               className="mt-1.5"
             />
+          </div>
+        </div>
+
+        {/* Automatic Reservation Expiration */}
+        <div className="space-y-3 border-t border-stone-hairline pt-4">
+          <div>
+            <h3 className="font-serif text-lg font-medium text-ink">
+              Automatic Reservation Expiration
+            </h3>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Reserved live animals automatically return to Available if not marked Sold within this window.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="set-expiry-preset"
+                className="block text-xs font-medium text-ink-muted"
+              >
+                Reservation Window Preset
+              </label>
+              <select
+                id="set-expiry-preset"
+                value={
+                  EXPIRY_PRESETS.some(
+                    (p) => String(p.hours) === reservationExpiryHours
+                  )
+                    ? reservationExpiryHours
+                    : "custom"
+                }
+                onChange={(e) => {
+                  if (e.target.value !== "custom") {
+                    setReservationExpiryHours(e.target.value);
+                  }
+                }}
+                className="mt-1.5 h-10 w-full rounded-md border border-stone-border bg-card px-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 cursor-pointer"
+              >
+                {EXPIRY_PRESETS.map((p) => (
+                  <option key={p.hours} value={String(p.hours)}>
+                    {p.label}
+                  </option>
+                ))}
+                <option value="custom">Custom hours</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-expiry-hours"
+                className="block text-xs font-medium text-ink-muted"
+              >
+                Hours Until Auto-Release (0 = Never)
+              </label>
+              <Input
+                id="set-expiry-hours"
+                type="number"
+                min="0"
+                max="720"
+                step="1"
+                value={reservationExpiryHours}
+                onChange={(e) => setReservationExpiryHours(e.target.value)}
+                className="mt-1.5 font-mono"
+              />
+            </div>
           </div>
         </div>
 

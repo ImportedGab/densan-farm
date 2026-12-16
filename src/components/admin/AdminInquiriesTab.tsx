@@ -15,12 +15,14 @@ import {
   confirmInquiryAndDeductStock,
   updateInquiryStatus,
 } from "@/services/inquiryService";
+import { updateLivestockStatus } from "@/services/productService";
 import {
   calculateEstimatedTotal,
   formatPricePHP,
   type Inquiry,
   type InquiryStatus,
   type Product,
+  type ProductStatus,
 } from "@/types/database";
 
 const STATUS_STEPS: InquiryStatus[] = [
@@ -34,7 +36,9 @@ interface AdminInquiriesTabProps {
   inquiries: Inquiry[];
   products: Product[];
   loading: boolean;
+  reservationExpiryHours?: number;
   onInquiryUpdated: (updated: Inquiry) => void;
+  onProductUpdated: (updated: Product) => void;
   onEditProduct?: (product: Product) => void;
   onRefreshAll: () => Promise<void>;
 }
@@ -66,12 +70,14 @@ export function AdminInquiriesTab({
   inquiries,
   products,
   loading,
+  reservationExpiryHours = 48,
   onInquiryUpdated,
+  onProductUpdated,
   onEditProduct,
   onRefreshAll,
 }: AdminInquiriesTabProps) {
   const [filter, setFilter] = useState<"all" | InquiryStatus>("all");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("grid");
   const [page, setPage] = useState(1);
   const [viewingInquiryId, setViewingInquiryId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -145,9 +151,77 @@ export function AdminInquiriesTab({
     try {
       const updated = await updateInquiryStatus(inquiry.id, nextStatus);
       onInquiryUpdated(updated);
+      setFeedbackMsg(`Inquiry status updated to "${nextStatus}".`);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to update inquiry status."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleLivestockStatusChange(
+    inquiry: Inquiry,
+    product: Product,
+    nextStatus: Extract<ProductStatus, "available" | "reserved" | "sold">
+  ) {
+    if (product.status === nextStatus) return;
+    setBusyId(inquiry.id);
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    try {
+      const note =
+        nextStatus === "reserved"
+          ? `Reserved for ${inquiry.buyer_name}`
+          : nextStatus === "sold"
+            ? `Marked sold (${inquiry.buyer_name})`
+            : `Released back to available (${inquiry.buyer_name})`;
+      const updatedProduct = await updateLivestockStatus(
+        product.id,
+        nextStatus,
+        note
+      );
+      onProductUpdated(updatedProduct);
+      setFeedbackMsg(`${product.sku} marked as "${nextStatus}".`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Failed to update animal status."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleConfirmAndReserve(inquiry: Inquiry, product: Product) {
+    setBusyId(inquiry.id);
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    try {
+      const [updatedInquiry, updatedProduct] = await Promise.all([
+        inquiry.status === "confirmed"
+          ? Promise.resolve(inquiry)
+          : updateInquiryStatus(inquiry.id, "confirmed"),
+        product.status === "reserved"
+          ? Promise.resolve(product)
+          : updateLivestockStatus(
+              product.id,
+              "reserved",
+              `Reserved for ${inquiry.buyer_name}`
+            ),
+      ]);
+      onInquiryUpdated(updatedInquiry);
+      onProductUpdated(updatedProduct);
+      setFeedbackMsg(
+        `Reservation confirmed & ${product.sku} marked as Reserved.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Failed to confirm reservation and update animal status."
       );
     } finally {
       setBusyId(null);
@@ -338,7 +412,7 @@ export function AdminInquiriesTab({
           <div
             className={
               viewMode === "grid"
-                ? "grid grid-cols-1 gap-4 md:grid-cols-2"
+                ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
                 : "space-y-3"
             }
           >
@@ -360,6 +434,145 @@ export function AdminInquiriesTab({
               inquiry.requested_qty ?? 1,
               { ignoreVisibility: true }
             );
+
+            if (viewMode === "grid") {
+              return (
+                <Card
+                  key={inquiry.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setViewingInquiryId(inquiry.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setViewingInquiryId(inquiry.id);
+                    }
+                  }}
+                  aria-label={`View inquiry from ${inquiry.buyer_name}`}
+                  className="group flex cursor-pointer flex-col overflow-hidden transition-all hover:border-forest/45 hover:shadow-sm"
+                >
+                  {/* Top Photo Banner */}
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
+                    {linkedProduct?.images[0] ? (
+                      <img
+                        src={linkedProduct.images[0]}
+                        alt={linkedProduct.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    ) : (
+                      <span className="font-mono text-xs uppercase text-ink-subtle">
+                        {linkedProduct?.sku ?? "Inquiry"}
+                      </span>
+                    )}
+
+                    <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                      <Badge
+                        variant={statusBadgeVariant(inquiry.status)}
+                        className="capitalize shadow-2xs"
+                      >
+                        {inquiry.status}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  {/* Card Body */}
+                  <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                    <div className="space-y-2.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="truncate font-serif text-lg font-medium text-ink transition-colors group-hover:text-forest">
+                            {inquiry.buyer_name}
+                          </h3>
+                          <Badge variant="outline" className="shrink-0 capitalize">
+                            {inquiry.fulfillment_method === "delivery"
+                              ? "Delivery"
+                              : "Pickup"}
+                          </Badge>
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                          {phoneDigits.length >= 7 ? (
+                            <a
+                              href={`tel:${phoneDigits}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 font-mono font-medium text-forest hover:underline"
+                            >
+                              <Phone className="h-3.5 w-3.5" />
+                              {inquiry.contact_info}
+                            </a>
+                          ) : (
+                            <span className="font-mono text-ink">
+                              {inquiry.contact_info}
+                            </span>
+                          )}
+                          <span>·</span>
+                          <span className="font-mono text-[11px] text-ink-subtle">
+                            {formatDateTime(inquiry.created_at)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {(inquiry.product_snapshot || linkedProduct) && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-stone-hairline bg-cream px-2.5 py-1.5">
+                          <span className="min-w-0 truncate font-mono text-xs text-ink">
+                            {inquiry.product_snapshot || linkedProduct?.name}
+                            {inquiry.requested_qty
+                              ? ` × ${inquiry.requested_qty}${linkedProduct ? ` ${linkedProduct.unit}` : ""}`
+                              : ""}
+                          </span>
+                          {estimatedTotal !== null ? (
+                            <span className="shrink-0 font-mono text-xs font-semibold text-forest">
+                              Est. {formatPricePHP(estimatedTotal)}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 font-serif text-xs italic text-terracotta">
+                              Quote needed
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {inquiry.fulfillment_method === "delivery" &&
+                        inquiry.delivery_address && (
+                          <div className="flex items-start gap-1.5 rounded-md border border-stone-hairline bg-sand/45 px-2.5 py-1.5 text-xs text-ink">
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-terracotta" />
+                            <span className="line-clamp-1 font-medium">
+                              {inquiry.delivery_address}
+                            </span>
+                          </div>
+                        )}
+
+                      {inquiry.message && (
+                        <p className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                          &ldquo;{inquiry.message}&rdquo;
+                        </p>
+                      )}
+                    </div>
+
+                    {canDeductMeatStock && (
+                      <div className="border-t border-stone-hairline pt-2.5">
+                        <Button
+                          type="button"
+                          variant="terracotta"
+                          size="sm"
+                          className="w-full"
+                          disabled={isBusy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleConfirmAndDeduct(inquiry);
+                          }}
+                        >
+                          <PackageCheck className="h-4 w-4" />
+                          Confirm &amp; Deduct Stock
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              );
+            }
 
             return (
               <Card
@@ -483,13 +696,7 @@ export function AdminInquiriesTab({
 
                   {/* Right Enlarged Product Image */}
                   {linkedProduct && (
-                    <div
-                      className={`relative shrink-0 self-center overflow-hidden rounded-lg border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center ${
-                        viewMode === "grid"
-                          ? "h-24 w-24 sm:h-28 sm:w-28"
-                          : "h-28 w-28 sm:h-36 sm:w-44"
-                      }`}
-                    >
+                    <div className="relative h-28 w-28 shrink-0 self-center overflow-hidden rounded-lg border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center sm:h-36 sm:w-44">
                       {linkedProduct.images[0] ? (
                         <img
                           src={linkedProduct.images[0]}
@@ -522,9 +729,17 @@ export function AdminInquiriesTab({
         inquiry={viewingInquiry}
         product={viewingProduct}
         busy={viewingInquiry ? busyId === viewingInquiry.id : false}
-        onClose={() => setViewingInquiryId(null)}
+        reservationExpiryHours={reservationExpiryHours}
+        feedbackMsg={feedbackMsg}
+        errorMsg={errorMsg}
+        onClose={() => {
+          setViewingInquiryId(null);
+          setErrorMsg(null);
+        }}
         onStatusChange={handleStatusChange}
         onConfirmAndDeduct={handleConfirmAndDeduct}
+        onLivestockStatusChange={handleLivestockStatusChange}
+        onConfirmAndReserve={handleConfirmAndReserve}
         onEditProduct={onEditProduct}
       />
     </div>
