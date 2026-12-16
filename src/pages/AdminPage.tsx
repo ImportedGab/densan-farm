@@ -4,6 +4,7 @@ import { ArrowUpRight, LogOut } from "lucide-react";
 import { AdminInquiriesTab } from "@/components/admin/AdminInquiriesTab";
 import { AdminProductsTab } from "@/components/admin/AdminProductsTab";
 import { AdminSettingsTab } from "@/components/admin/AdminSettingsTab";
+import { ProductFormModal } from "@/components/admin/ProductFormModal";
 import { Button } from "@/components/ui/button";
 import {
   getCurrentStaffSession,
@@ -32,6 +33,8 @@ export function AdminPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [editingInquiryProduct, setEditingInquiryProduct] =
+    useState<Product | null>(null);
 
   const loadDashboardData = useCallback(async () => {
     setLoadingData(true);
@@ -191,11 +194,25 @@ export function AdminPage() {
                 prev.map((i) => (i.id === updated.id ? updated : i))
               )
             }
+            onEditProduct={setEditingInquiryProduct}
             onRefreshAll={loadDashboardData}
           />
         )}
 
         {activeTab === "settings" && <AdminSettingsTab />}
+
+        <ProductFormModal
+          open={editingInquiryProduct !== null}
+          existingProduct={editingInquiryProduct}
+          allProducts={products}
+          onClose={() => setEditingInquiryProduct(null)}
+          onSaved={(updated) => {
+            setProducts((prev) =>
+              prev.map((p) => (p.id === updated.id ? updated : p))
+            );
+            setEditingInquiryProduct(null);
+          }}
+        />
       </main>
     </div>
   );

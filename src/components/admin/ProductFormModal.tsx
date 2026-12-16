@@ -322,12 +322,20 @@ export function ProductFormModal({
   ]);
 
   function handleRequestClose() {
+    if (!isDirty) {
+      onClose();
+      return;
+    }
     setOutsideClicks(0);
     setConfirmDiscardOpen(true);
   }
 
   function handleBackdropClick() {
     if (confirmDiscardOpen) return;
+    if (!isDirty) {
+      onClose();
+      return;
+    }
     const next = outsideClicks + 1;
     if (next >= 3) {
       onClose();
@@ -349,6 +357,8 @@ export function ProductFormModal({
       if (e.key === "Escape" && !e.defaultPrevented) {
         if (confirmDiscardOpen) {
           setConfirmDiscardOpen(false);
+        } else if (!isDirty) {
+          onClose();
         } else {
           setOutsideClicks(0);
           setConfirmDiscardOpen(true);
@@ -357,7 +367,7 @@ export function ProductFormModal({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, confirmDiscardOpen]);
+  }, [open, isDirty, confirmDiscardOpen, onClose]);
 
   const categoryOptions = useMemo(() => {
     const defaults: readonly string[] =
@@ -716,16 +726,10 @@ export function ProductFormModal({
                 className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-white/5 px-10 py-12 text-center transition-colors hover:border-cream/45 hover:bg-white/10 cursor-pointer"
               >
                 <ImagePlus className="h-7 w-7 text-cream/75" />
-                <span className="mt-3 font-mono text-xs uppercase tracking-widest text-sand/80">
-                  {sku || "NEW"} · {category}
-                </span>
-                <span className="mt-1.5 font-serif text-lg text-cream/95">
+                <span className="mt-3 font-serif text-lg text-cream/95">
                   {uploadingPhoto
                     ? "Optimizing photo..."
                     : "Click or drop photos here"}
-                </span>
-                <span className="mt-1 text-xs text-sand/65">
-                  Auto-compressed for fast mobile loading
                 </span>
               </button>
             )}

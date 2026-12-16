@@ -1,13 +1,16 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Eye,
   EyeOff,
   History,
+  LayoutGrid,
+  LayoutList,
   Minus,
   Pencil,
   Plus,
   Search,
 } from "lucide-react";
+import { PaginationBar } from "@/components/admin/PaginationBar";
 import { ProductFormModal } from "@/components/admin/ProductFormModal";
 import { StatusBadge } from "@/components/catalog/StatusBadge";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +38,8 @@ interface AdminProductsTabProps {
   onProductCreated: (created: Product) => void;
 }
 
+const PAGE_SIZE = 10;
+
 export function AdminProductsTab({
   products,
   loading,
@@ -43,6 +48,8 @@ export function AdminProductsTab({
 }: AdminProductsTabProps) {
   const [filterType, setFilterType] = useState<"all" | ListingType>("all");
   const [search, setSearch] = useState("");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -64,6 +71,17 @@ export function AdminProductsTab({
       return true;
     });
   }, [products, filterType, search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filterType, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, safePage]);
 
   const productMap = useMemo(() => {
     const map = new Map<string, Product>();
@@ -166,7 +184,43 @@ export function AdminProductsTab({
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Card / Grid View Toggle */}
+          <div
+            className="inline-flex rounded-md border border-stone-border bg-card p-0.5"
+            role="group"
+            aria-label="Products view mode"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              title="Card list view"
+              aria-label="Card list view"
+              aria-pressed={viewMode === "list"}
+              className={`inline-flex h-7 w-8 items-center justify-center rounded transition-colors cursor-pointer ${
+                viewMode === "list"
+                  ? "bg-forest text-cream"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <LayoutList className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              title="Grid view"
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
+              className={`inline-flex h-7 w-8 items-center justify-center rounded transition-colors cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-forest text-cream"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
           <Button
             type="button"
             variant="outline"
@@ -201,6 +255,16 @@ export function AdminProductsTab({
           className="pl-9"
         />
       </div>
+
+      {!loading && filtered.length > 0 && (
+        <PaginationBar
+          position="top"
+          currentPage={safePage}
+          totalItems={filtered.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+        />
+      )}
 
       {errorMsg && (
         <p className="rounded-md border border-[#EDCCA9] bg-[#FDF0E6] px-3 py-2 text-xs font-medium text-[#A8531B]">
@@ -270,9 +334,217 @@ export function AdminProductsTab({
             Tap &ldquo;Add Product&rdquo; above to create a new listing.
           </p>
         </Card>
+      ) : viewMode === "grid" ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {paginatedProducts.map((product) => {
+              const isBusy = busyId === product.id;
+              const isHidden = !product.is_published;
+              const showPrice = shouldShowPrice(product);
+
+              return (
+                <Card
+                  key={product.id}
+                  className={`flex flex-col overflow-hidden transition-colors ${
+                    isHidden
+                      ? "border-dashed border-[#CFC9BE] bg-[#ECE9E2]/85"
+                      : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProduct(product);
+                      setFormOpen(true);
+                    }}
+                    aria-label={`Edit ${product.name}`}
+                    className="group relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/50"
+                  >
+                    {product.images[0] ? (
+                      <img
+                        src={product.images[0]}
+                        alt={product.name}
+                        className={`h-full w-full object-cover transition-all duration-200 group-hover:scale-[1.03] ${
+                          isHidden ? "grayscale opacity-40" : ""
+                        }`}
+                      />
+                    ) : (
+                      <span
+                        className={`font-mono text-xs uppercase text-ink-subtle ${
+                          isHidden ? "opacity-50" : ""
+                        }`}
+                      >
+                        {product.sku}
+                      </span>
+                    )}
+
+                    <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                      <StatusBadge
+                        status={product.status}
+                        listingType={product.listing_type}
+                        className={isHidden ? "grayscale opacity-50" : ""}
+                      />
+                      {isHidden && (
+                        <Badge
+                          variant="sold"
+                          className="bg-[#DDD9D0] text-[#4E4B45] gap-1"
+                        >
+                          <EyeOff className="h-3 w-3" />
+                          Hidden
+                        </Badge>
+                      )}
+                    </div>
+                  </button>
+
+                  <div className="flex flex-1 flex-col justify-between gap-3.5 p-4">
+                    <div>
+                      <p className="font-mono text-xs text-ink-subtle">
+                        {product.sku} · {product.category}
+                      </p>
+                      <h3
+                        className={`mt-0.5 truncate font-serif text-lg font-medium ${
+                          isHidden
+                            ? "text-ink-subtle line-through decoration-ink-subtle/45"
+                            : "text-ink"
+                        }`}
+                      >
+                        {product.name}
+                      </h3>
+                      <div
+                        className={`mt-1 text-xs ${
+                          isHidden ? "opacity-50 grayscale" : ""
+                        }`}
+                      >
+                        {showPrice && product.price !== null ? (
+                          <span className="font-mono font-semibold text-ink">
+                            {formatPricePHP(product.price)}{" "}
+                            <span className="font-normal text-ink-subtle">
+                              / {product.unit}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="font-serif italic text-terracotta">
+                            Ask for Price
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 border-t border-stone-hairline pt-3">
+                      <div
+                        className={
+                          isHidden
+                            ? "opacity-40 grayscale pointer-events-none select-none"
+                            : ""
+                        }
+                      >
+                        {product.listing_type === "livestock" ? (
+                          <div
+                            className="grid grid-cols-3 rounded-md border border-stone-border bg-cream p-0.5"
+                            role="group"
+                            aria-label={`Status for ${product.name}`}
+                          >
+                            {(["available", "reserved", "sold"] as const).map(
+                              (st) => {
+                                const active = product.status === st;
+                                return (
+                                  <button
+                                    key={st}
+                                    type="button"
+                                    disabled={isBusy || isHidden}
+                                    onClick={() =>
+                                      void handleLivestockStatus(product, st)
+                                    }
+                                    className={`rounded py-1 text-xs font-medium capitalize transition-colors cursor-pointer ${
+                                      active
+                                        ? "bg-forest text-cream"
+                                        : "text-ink-muted hover:text-ink"
+                                    }`}
+                                  >
+                                    {st}
+                                  </button>
+                                );
+                              }
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between rounded-md border border-stone-border bg-cream p-1">
+                            <button
+                              type="button"
+                              disabled={isBusy || isHidden || product.stock_qty <= 0}
+                              onClick={() => void handleMeatStep(product, -1)}
+                              aria-label={`Decrease stock for ${product.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded bg-card border border-stone-border text-ink hover:bg-sand disabled:opacity-40 cursor-pointer"
+                            >
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <span className="font-mono text-xs font-semibold text-ink">
+                              {product.stock_qty} {product.unit}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isBusy || isHidden}
+                              onClick={() => void handleMeatStep(product, 1)}
+                              aria-label={`Increase stock for ${product.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded bg-card border border-stone-border text-ink hover:bg-sand disabled:opacity-40 cursor-pointer"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Button
+                          type="button"
+                          variant={isHidden ? "default" : "outline"}
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => void handleTogglePublish(product)}
+                        >
+                          {product.is_published ? (
+                            <>
+                              <EyeOff className="h-3.5 w-3.5" />
+                              Hide
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5" />
+                              Publish
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setEditingProduct(product);
+                            setFormOpen(true);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((product) => {
+        <>
+          <div className="space-y-3">
+            {paginatedProducts.map((product) => {
             const isBusy = busyId === product.id;
             const isHidden = !product.is_published;
             const showPrice = shouldShowPrice(product);
@@ -289,8 +561,14 @@ export function AdminProductsTab({
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   {/* Left: Thumb + Title + Meta */}
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <div
-                      className={`h-16 w-20 shrink-0 overflow-hidden rounded-md border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center transition-all ${
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingProduct(product);
+                        setFormOpen(true);
+                      }}
+                      aria-label={`Edit ${product.name}`}
+                      className={`h-16 w-20 shrink-0 overflow-hidden rounded-md border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center transition-all hover:border-forest/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/50 ${
                         isHidden ? "grayscale opacity-40" : ""
                       }`}
                     >
@@ -298,14 +576,14 @@ export function AdminProductsTab({
                         <img
                           src={product.images[0]}
                           alt={product.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition-transform duration-200 hover:scale-105"
                         />
                       ) : (
                         <span className="font-mono text-[10px] uppercase text-ink-subtle">
                           {product.sku}
                         </span>
                       )}
-                    </div>
+                    </button>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -472,7 +750,15 @@ export function AdminProductsTab({
               </Card>
             );
           })}
-        </div>
+          </div>
+
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </>
       )}
 
       <ProductFormModal

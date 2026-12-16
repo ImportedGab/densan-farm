@@ -1,5 +1,13 @@
-import { useMemo, useState } from "react";
-import { Check, MapPin, PackageCheck, Phone } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Check,
+  LayoutGrid,
+  LayoutList,
+  MapPin,
+  PackageCheck,
+  Phone,
+} from "lucide-react";
+import { PaginationBar } from "@/components/admin/PaginationBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,6 +29,7 @@ interface AdminInquiriesTabProps {
   products: Product[];
   loading: boolean;
   onInquiryUpdated: (updated: Inquiry) => void;
+  onEditProduct?: (product: Product) => void;
   onRefreshAll: () => Promise<void>;
 }
 
@@ -45,14 +54,19 @@ function formatDateTime(iso: string): string {
   }
 }
 
+const PAGE_SIZE = 10;
+
 export function AdminInquiriesTab({
   inquiries,
   products,
   loading,
   onInquiryUpdated,
+  onEditProduct,
   onRefreshAll,
 }: AdminInquiriesTabProps) {
   const [filter, setFilter] = useState<"all" | InquiryStatus>("all");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -67,6 +81,17 @@ export function AdminInquiriesTab({
     if (filter === "all") return inquiries;
     return inquiries.filter((i) => i.status === filter);
   }, [inquiries, filter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedInquiries = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, safePage]);
 
   async function handleStatusChange(inquiry: Inquiry, nextStatus: InquiryStatus) {
     if (inquiry.status === nextStatus) return;
@@ -113,31 +138,78 @@ export function AdminInquiriesTab({
 
   return (
     <div className="space-y-4">
-      {/* Status Filters */}
-      <div className="flex flex-wrap gap-1.5">
-        {(["all", ...STATUS_STEPS] as const).map((st) => {
-          const count =
-            st === "all"
-              ? inquiries.length
-              : inquiries.filter((i) => i.status === st).length;
-          const active = filter === st;
+      {/* Status Filters + View Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {(["all", ...STATUS_STEPS] as const).map((st) => {
+            const count =
+              st === "all"
+                ? inquiries.length
+                : inquiries.filter((i) => i.status === st).length;
+            const active = filter === st;
 
-          return (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setFilter(st)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
-                active
-                  ? "bg-forest text-cream"
-                  : "border border-stone-border bg-card text-ink-muted hover:text-ink"
-              }`}
-            >
-              {st} ({count})
-            </button>
-          );
-        })}
+            return (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setFilter(st)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+                  active
+                    ? "bg-forest text-cream"
+                    : "border border-stone-border bg-card text-ink-muted hover:text-ink"
+                }`}
+              >
+                {st} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          className="inline-flex rounded-md border border-stone-border bg-card p-0.5"
+          role="group"
+          aria-label="Inquiries view mode"
+        >
+          <button
+            type="button"
+            onClick={() => setViewMode("list")}
+            title="Card list view"
+            aria-label="Card list view"
+            aria-pressed={viewMode === "list"}
+            className={`inline-flex h-7 w-8 items-center justify-center rounded transition-colors cursor-pointer ${
+              viewMode === "list"
+                ? "bg-forest text-cream"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            <LayoutList className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("grid")}
+            title="Grid view"
+            aria-label="Grid view"
+            aria-pressed={viewMode === "grid"}
+            className={`inline-flex h-7 w-8 items-center justify-center rounded transition-colors cursor-pointer ${
+              viewMode === "grid"
+                ? "bg-forest text-cream"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
+
+      {!loading && filtered.length > 0 && (
+        <PaginationBar
+          position="top"
+          currentPage={safePage}
+          totalItems={filtered.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+        />
+      )}
 
       {feedbackMsg && (
         <p className="rounded-md border border-[#C5DBC7] bg-[#E6F0E7] px-3 py-2 text-xs font-medium text-forest">
@@ -165,8 +237,15 @@ export function AdminInquiriesTab({
           </p>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((inquiry) => {
+        <>
+          <div
+            className={
+              viewMode === "grid"
+                ? "grid grid-cols-1 gap-4 md:grid-cols-2"
+                : "space-y-3"
+            }
+          >
+            {paginatedInquiries.map((inquiry) => {
             const isBusy = busyId === inquiry.id;
             const linkedProduct = inquiry.product_id
               ? productMap.get(inquiry.product_id)
@@ -222,16 +301,42 @@ export function AdminInquiriesTab({
                     </div>
                   </div>
 
-                  {inquiry.product_snapshot && (
-                    <div className="rounded-md border border-stone-hairline bg-cream px-3 py-1.5 font-mono text-xs text-ink">
-                      {inquiry.product_snapshot}
-                      {inquiry.requested_qty
-                        ? ` × ${inquiry.requested_qty}${
-                            linkedProduct ? ` ${linkedProduct.unit}` : ""
-                          }`
-                        : ""}
-                    </div>
-                  )}
+                  {(inquiry.product_snapshot || linkedProduct) &&
+                    (linkedProduct && onEditProduct ? (
+                      <button
+                        type="button"
+                        onClick={() => onEditProduct(linkedProduct)}
+                        title={`Edit ${linkedProduct.sku}`}
+                        className="group flex items-center gap-2 rounded-md border border-stone-hairline bg-cream px-2.5 py-1.5 text-left font-mono text-xs text-ink transition-colors hover:border-forest/50 cursor-pointer"
+                      >
+                        <span className="h-7 w-8 shrink-0 overflow-hidden rounded border border-stone-border bg-gradient-to-br from-[#EAE3D5] to-[#DDD3C0] flex items-center justify-center">
+                          {linkedProduct.images[0] ? (
+                            <img
+                              src={linkedProduct.images[0]}
+                              alt={linkedProduct.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-[9px] uppercase text-ink-subtle">
+                              {linkedProduct.sku}
+                            </span>
+                          )}
+                        </span>
+                        <span className="group-hover:text-forest">
+                          {inquiry.product_snapshot || linkedProduct.name}
+                          {inquiry.requested_qty
+                            ? ` × ${inquiry.requested_qty} ${linkedProduct.unit}`
+                            : ""}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="rounded-md border border-stone-hairline bg-cream px-3 py-1.5 font-mono text-xs text-ink">
+                        {inquiry.product_snapshot}
+                        {inquiry.requested_qty
+                          ? ` × ${inquiry.requested_qty}`
+                          : ""}
+                      </div>
+                    ))}
                 </div>
 
                 {inquiry.fulfillment_method === "delivery" &&
@@ -299,7 +404,15 @@ export function AdminInquiriesTab({
               </Card>
             );
           })}
-        </div>
+          </div>
+
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </>
       )}
     </div>
   );
