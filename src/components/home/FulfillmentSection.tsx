@@ -1,43 +1,56 @@
-import { useState } from "react";
-import { ExternalLink, Layers, MapPin, Truck } from "lucide-react";
+import { useCallback, useState } from "react";
+import { ExternalLink, Layers, MapPin, Truck, Wifi } from "lucide-react";
+import {
+  FarmLocationMap,
+  isSlowConnection,
+  type MapViewMode,
+} from "@/components/home/FarmLocationMap";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { FarmSettings } from "@/types/database";
 
-const DEFAULT_FARM_COORDS = "10.915570,124.972297";
 const DEFAULT_MAPS_URL = "https://maps.app.goo.gl/D7pVZM43iPLyjH8y5";
 
-type MapMode = "m" | "h";
-
-const MAP_MODES: Array<{ value: MapMode; label: string }> = [
-  { value: "m", label: "Map" },
-  { value: "h", label: "Satellite" },
+const MAP_MODES: Array<{ value: MapViewMode; label: string }> = [
+  { value: "satellite", label: "Satellite" },
+  { value: "map", label: "Map" },
 ];
-
-function buildEmbedMapUrl(mapsUrl: string, mode: MapMode): string {
-  const coordMatch = mapsUrl.match(/(-?\d+\.\d+)[,\s+]+(-?\d+\.\d+)/);
-  const query = coordMatch
-    ? `${coordMatch[1]},${coordMatch[2]}`
-    : DEFAULT_FARM_COORDS;
-  return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=${mode}&z=16&output=embed`;
-}
 
 interface FulfillmentSectionProps {
   settings: FarmSettings | null;
 }
 
 export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
-  const [mapMode, setMapMode] = useState<MapMode>("m");
+  const [initialSlow] = useState<boolean>(() => isSlowConnection());
+  const [mapMode, setMapMode] = useState<MapViewMode>(() =>
+    initialSlow ? "map" : "satellite"
+  );
+  const [userManuallySelected, setUserManuallySelected] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(() =>
+    initialSlow
+      ? "Slow connection or Data Saver detected — using lighter Map view."
+      : null
+  );
+
+  const handleManualModeChange = (nextMode: MapViewMode) => {
+    setUserManuallySelected(true);
+    setMapMode(nextMode);
+    setFallbackNotice(null);
+  };
+
+  const handleAutoFallbackToMap = useCallback((reason: string) => {
+    setMapMode("map");
+    setFallbackNotice(reason);
+  }, []);
 
   const pickupHours =
     settings?.pickup_hours?.trim() || "Monday – Sunday, 7:00 AM – 5:00 PM";
   const deliveryAreas =
     settings?.delivery_areas?.trim() || "Town Proper & neighboring barangays";
   const mapsUrl = settings?.google_maps_url?.trim() || DEFAULT_MAPS_URL;
-  const embedUrl = buildEmbedMapUrl(mapsUrl, mapMode);
 
   return (
-    <section className="border-b border-stone-hairline bg-sand/60 py-14 md:py-8">
+    <section className="border-b border-stone-hairline bg-sand/60 py-12 md:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -49,11 +62,11 @@ export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
             </h2>
           </div>
 
-          {/* Map Layer Mode Switcher */}
+          {/* Map Layer Mode Switcher (Satellite default, Map fallback) */}
           <div
             className="inline-flex items-center gap-1 self-start rounded-lg border border-stone-border bg-card p-1 shadow-xs sm:self-auto"
             role="group"
-            aria-label="Map view mode"
+            aria-label="Google Maps view mode"
           >
             <span className="hidden items-center gap-1 px-2 font-mono text-[10px] uppercase tracking-wider text-ink-subtle sm:inline-flex">
               <Layers className="h-3.5 w-3.5" />
@@ -65,7 +78,7 @@ export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
                 <button
                   key={mode.value}
                   type="button"
-                  onClick={() => setMapMode(mode.value)}
+                  onClick={() => handleManualModeChange(mode.value)}
                   aria-pressed={active}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                     active
@@ -80,20 +93,31 @@ export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-10">
-          {/* 70% Left: Taller Interactive Farm Location Map + Pickup Info */}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-10 lg:items-stretch">
+          {/* 70% Left: Responsive Google Maps Card + Pickup Info */}
           <Card className="-mx-4 flex flex-col overflow-hidden rounded-none border-x-0 sm:mx-0 sm:rounded-xl sm:border lg:col-span-7">
-            <div className="relative aspect-video h-[380px] w-full shrink-0 bg-sand/50 sm:h-[360px] lg:h-[480px]">
-              <iframe
-                key={embedUrl}
-                title={`Densan Farm Location Map (${mapMode})`}
-                src={embedUrl}
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                allowFullScreen
-                className="absolute inset-0 block h-full w-full border-0"
-              />
-            </div>
+            <FarmLocationMap
+              mapsUrl={mapsUrl}
+              mode={mapMode}
+              userManuallySelected={userManuallySelected}
+              onAutoFallbackToMap={handleAutoFallbackToMap}
+            />
+
+            {fallbackNotice && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-hairline bg-sand/50 px-4 py-2 text-xs text-ink-muted sm:px-6">
+                <span className="inline-flex items-center gap-1.5">
+                  <Wifi className="h-3.5 w-3.5 shrink-0 text-terracotta" />
+                  {fallbackNotice}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleManualModeChange("satellite")}
+                  className="font-mono text-[11px] font-medium text-forest hover:underline cursor-pointer"
+                >
+                  Switch to Satellite
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-col gap-3 border-t border-stone-hairline bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
               <div className="min-w-0">
@@ -127,7 +151,7 @@ export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
           </Card>
 
           {/* 30% Right: Compact Local Delivery Card */}
-          <Card className="flex flex-col justify-between p-6 lg:col-span-3">
+          <Card className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-3">
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-terracotta">
                 <Truck className="h-4 w-4 shrink-0" />
@@ -160,7 +184,7 @@ export function FulfillmentSection({ settings }: FulfillmentSectionProps) {
                 className={buttonVariants({
                   variant: "secondary",
                   size: "sm",
-                  className: "w-full h-10",
+                  className: "h-10 w-full",
                 })}
               >
                 Check Delivery Availability
