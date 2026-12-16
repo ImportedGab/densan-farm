@@ -21,9 +21,6 @@ export function HomePage() {
   const [orderModalProduct, setOrderModalProduct] = useState<Product | null>(
     null
   );
-  const [selectedForInquiry, setSelectedForInquiry] = useState<Product | null>(
-    null
-  );
 
   useEffect(() => {
     let active = true;
@@ -45,7 +42,7 @@ export function HomePage() {
               p.id === inquireParam ||
               p.sku.toLowerCase() === inquireParam.toLowerCase()
           );
-          if (matched) setSelectedForInquiry(matched);
+          if (matched) setOrderModalProduct(matched);
         }
       } finally {
         if (active) setLoading(false);
@@ -82,11 +79,7 @@ export function HomePage() {
       />
       <FarmStorySection />
       <FulfillmentSection settings={settings} />
-      <InquirySection
-        settings={settings}
-        selectedProduct={selectedForInquiry}
-        onClearProduct={() => setSelectedForInquiry(null)}
-      />
+      <InquirySection settings={settings} />
       <AboutSection settings={settings} />
 
       <ProductQuickModal

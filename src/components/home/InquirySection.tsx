@@ -1,19 +1,12 @@
 import { Mail, MessageCircle, Phone } from "lucide-react";
-import { InquiryForm } from "@/components/inquiry/InquiryForm";
 import { buttonVariants } from "@/components/ui/button";
-import type { FarmSettings, Product } from "@/types/database";
+import type { FarmSettings } from "@/types/database";
 
 interface InquirySectionProps {
   settings: FarmSettings | null;
-  selectedProduct: Product | null;
-  onClearProduct: () => void;
 }
 
-export function InquirySection({
-  settings,
-  selectedProduct,
-  onClearProduct,
-}: InquirySectionProps) {
+export function InquirySection({ settings }: InquirySectionProps) {
   const messengerUrl = settings?.messenger_url?.trim() || "";
   const phone = settings?.phone?.trim() || "";
   const viber = settings?.viber?.trim() || "";
@@ -24,30 +17,35 @@ export function InquirySection({
 
   return (
     <section id="contact" className="scroll-mt-20 bg-cream py-12 md:py-16">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 sm:px-6 lg:grid-cols-12">
-        {/* Left: Direct Channels (channel-agnostic; blank channels stay hidden) */}
-        <div className="space-y-4 lg:col-span-5">
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
-            Direct Contact
-          </p>
-          <h2 className="font-serif text-2xl font-medium text-ink sm:text-3xl">
-            Reserve or Place an Order
-          </h2>
-          <p className="text-sm leading-relaxed text-ink-muted">
-            Send a reservation or meat order directly using this form, or reach us through any of our active channels below.
-          </p>
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="grid grid-cols-1 items-center gap-8 rounded-2xl border border-stone-hairline bg-card p-6 sm:p-8 lg:grid-cols-12">
+          {/* Left: Direct Contact Copy */}
+          <div className="space-y-3 lg:col-span-5">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
+              Direct Contact
+            </p>
+            <h2 className="font-serif text-2xl font-medium text-ink sm:text-3xl">
+              Talk Directly With the Farm
+            </h2>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              Have a general question, bulk inquiry, or want to schedule a farm visit? Reach us directly on any active channel below—or tap any animal or meat cut above to reserve online.
+            </p>
+          </div>
 
+          {/* Right: Active Contact Channels */}
           {(messengerUrl || phone || viber || email) && (
-            <div className="flex flex-col gap-2.5 pt-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
               {messengerUrl && (
                 <a
                   href={messengerUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className={buttonVariants({ className: "justify-start" })}
+                  className={buttonVariants({
+                    className: "h-12 justify-start px-4",
+                  })}
                 >
-                  <MessageCircle className="h-4 w-4" />
-                  Message on Facebook
+                  <MessageCircle className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Message on Facebook</span>
                 </a>
               )}
 
@@ -56,11 +54,11 @@ export function InquirySection({
                   href={`tel:${cleanPhoneHref}`}
                   className={buttonVariants({
                     variant: "outline",
-                    className: "justify-start",
+                    className: "h-12 justify-start px-4",
                   })}
                 >
-                  <Phone className="h-4 w-4" />
-                  Call / SMS: {phone}
+                  <Phone className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Call / SMS: {phone}</span>
                 </a>
               )}
 
@@ -69,11 +67,11 @@ export function InquirySection({
                   href={`viber://chat?number=${encodeURIComponent(cleanViberHref)}`}
                   className={buttonVariants({
                     variant: "secondary",
-                    className: "justify-start",
+                    className: "h-12 justify-start px-4",
                   })}
                 >
-                  <MessageCircle className="h-4 w-4" />
-                  Chat on Viber ({viber})
+                  <MessageCircle className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Chat on Viber ({viber})</span>
                 </a>
               )}
 
@@ -81,24 +79,16 @@ export function InquirySection({
                 <a
                   href={`mailto:${email}`}
                   className={buttonVariants({
-                    variant: "ghost",
-                    className: "justify-start",
+                    variant: "outline",
+                    className: "h-12 justify-start px-4",
                   })}
                 >
-                  <Mail className="h-4 w-4" />
-                  {email}
+                  <Mail className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{email}</span>
                 </a>
               )}
             </div>
           )}
-        </div>
-
-        {/* Right: Structured Form */}
-        <div className="lg:col-span-7">
-          <InquiryForm
-            selectedProduct={selectedProduct}
-            onClearProduct={onClearProduct}
-          />
         </div>
       </div>
     </section>
